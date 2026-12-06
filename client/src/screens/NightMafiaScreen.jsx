@@ -42,7 +42,7 @@ export default function NightMafiaScreen({ view, api }) {
             <h2 className="mt-2 text-3xl font-black text-white">Choose a target</h2>
             <p className="mt-2 text-sm text-slate-400">Select a living player, then press Kill to lock it in.</p>
           </div>
-          <Timer phaseEndsAt={view?.phaseEndsAt} />
+          <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
 
         <div className="mt-6 grid gap-3 sm:grid-cols-2">

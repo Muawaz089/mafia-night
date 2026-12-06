@@ -32,5 +32,6 @@ export default defineConfig({
     root: path.resolve(__dirname),
     include: ["tests/**/*.{test,spec}.{js,jsx}"],
     environment: "node",
+    fileParallelism: false,
   },
 });

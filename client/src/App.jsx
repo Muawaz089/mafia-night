@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createSocket, emitAck } from "./socket.js";
 import { loadSession, saveSession, clearSession } from "./lib/session.js";
 import { PHASES, CLIENT_EVENTS, SERVER_EVENTS } from "../../shared/events.js";
+import { initAudio, playNarrationCue, stopNarration } from "./audio/narrator.js";
 import { Banner, Button, Card } from "./components/ui.jsx";
+import { HostControls } from "./components/HostControls.jsx";
 import HomeScreen from "./screens/HomeScreen.jsx";
 import LobbyScreen from "./screens/LobbyScreen.jsx";
 import RoleRevealScreen from "./screens/RoleRevealScreen.jsx";
@@ -18,12 +20,15 @@ import SpectatorScreen from "./screens/SpectatorScreen.jsx";
 
 export default function App() {
   const socketRef = useRef(null);
+  const viewRef = useRef(null);
   const [connected, setConnected] = useState(false);
   const [joining, setJoining] = useState(false);
   const [session, setSession] = useState(() => loadSession());
   const [view, setView] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  viewRef.current = view;
 
   const socket = useMemo(() => {
     const s = createSocket();
@@ -62,15 +67,35 @@ export default function App() {
     function onStateUpdate(nextView) {
       setView(nextView);
       setError("");
+      if (nextView?.phase === PHASES.LOBBY || nextView?.phase === PHASES.GAME_OVER) {
+        stopNarration();
+      }
     }
     function onServerError(err) {
       setError(err?.message || "Server error.");
+    }
+    function onRoomKicked(payload) {
+      stopNarration();
+      clearSession();
+      setSession(null);
+      setView(null);
+      setError("");
+      setNotice(payload?.message || "You were removed from the room.");
+    }
+    function onNarratorCue(payload) {
+      const sess = loadSession();
+      // Only play narration on creator's device (shared-device substitute) to avoid leaking who acts.
+      if (payload?.cue && sess?.playerId && viewRef.current?.creatorId === sess.playerId) {
+        playNarrationCue(payload.cue);
+      }
     }
 
     socket.on("connect", onConnect);
     socket.on("disconnect", onDisconnect);
     socket.on(SERVER_EVENTS.STATE_UPDATE, onStateUpdate);
     socket.on(SERVER_EVENTS.ERROR, onServerError);
+    socket.on(SERVER_EVENTS.ROOM_KICKED, onRoomKicked);
+    socket.on(SERVER_EVENTS.NARRATOR_CUE, onNarratorCue);
     socket.connect();
 
     return () => {
@@ -78,6 +103,8 @@ export default function App() {
       socket.off("disconnect", onDisconnect);
       socket.off(SERVER_EVENTS.STATE_UPDATE, onStateUpdate);
       socket.off(SERVER_EVENTS.ERROR, onServerError);
+      socket.off(SERVER_EVENTS.ROOM_KICKED, onRoomKicked);
+      socket.off(SERVER_EVENTS.NARRATOR_CUE, onNarratorCue);
       socket.disconnect();
     };
   }, [socket]);
@@ -85,6 +112,7 @@ export default function App() {
   const api = useCallback((event, payload) => emitAck(socket, event, payload), [socket]);
 
   async function handleCreate({ name, edition }) {
+    initAudio();
     setJoining(true);
     setError("");
     setNotice("");
@@ -123,6 +151,7 @@ export default function App() {
   }
 
   function handleLeave() {
+    stopNarration();
     clearSession();
     setSession(null);
     setView(null);
@@ -165,6 +194,8 @@ export default function App() {
         {error && <Banner tone="error" className="mb-4">{error}</Banner>}
         {notice && !error && <Banner tone="info" className="mb-4">{notice}</Banner>}
         {!connected && <Banner tone="warn" className="mb-4">Connection lost. Trying to reconnect...</Banner>}
+        {view?.paused && <Banner tone="warn" className="mb-4">Game paused by host. Timers and actions are frozen.</Banner>}
+        <HostControls view={view} api={api} />
 
         <main className="flex flex-1 flex-col">
           {screen === "HOME" && <HomeScreen onCreate={handleCreate} onJoin={handleJoin} busy={joining} />}
@@ -177,7 +208,7 @@ export default function App() {
           {screen === "DISCUSSION" && <DiscussionScreen view={view} api={api} />}
           {screen === "VOTE" && <VoteScreen view={view} api={api} />}
           {screen === "VOTE_RESULT" && <VoteResultScreen view={view} api={api} />}
-          {screen === "GAME_OVER" && <GameOverScreen view={view} />}
+          {screen === "GAME_OVER" && <GameOverScreen view={view} api={api} />}
           {screen === "SPECTATOR" && <SpectatorScreen view={view} api={api} />}
           {screen === "LOADING" && (
             <div className="flex flex-1 items-center justify-center">

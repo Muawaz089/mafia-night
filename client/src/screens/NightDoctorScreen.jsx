@@ -28,7 +28,7 @@ export default function NightDoctorScreen({ view, api }) {
             <h2 className="mt-2 text-3xl font-black text-white">Choose someone to save</h2>
             <p className="mt-2 text-sm text-slate-400">You may save any living player, including yourself.</p>
           </div>
-          <Timer phaseEndsAt={view?.phaseEndsAt} />
+          <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
 
         <div className="mt-6 grid gap-3 sm:grid-cols-2">

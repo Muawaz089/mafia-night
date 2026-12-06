@@ -1,22 +1,54 @@
-import React, { useMemo, useState } from "react";
-import { Badge, Banner, Button, Card, Select } from "../components/ui.jsx";
+import React, { useEffect, useMemo, useState } from "react";
+import { Badge, Banner, Button, Card, Input, Select } from "../components/ui.jsx";
+import { QrCode } from "../components/QrCode.jsx";
 import { CLIENT_EVENTS } from "../../../shared/events.js";
+import { initAudio, isNarrationEnabled, playNarrationCue, setNarrationEnabled } from "../audio/narrator.js";
 
 const ROLE_OPTIONS_SIMPLE = ["mafia", "doctor", "civilian"];
 const ROLE_OPTIONS_GRANDMA = ["mafia", "doctor", "grandma", "civilian"];
+
+function buildJoinUrl(code, lanIps = []) {
+  if (typeof window === "undefined") return `?code=${code}`;
+  const { protocol, hostname, port, origin } = window.location;
+  const isLocal = hostname === "localhost" || hostname === "127.0.0.1";
+  const base = isLocal && lanIps.length > 0
+    ? `${protocol}//${lanIps[0]}${port ? `:${port}` : ""}`
+    : origin;
+  return `${base}/?code=${encodeURIComponent(code)}`;
+}
 
 export default function LobbyScreen({ view, api }) {
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [assignments, setAssignments] = useState({});
+  const [narrationOn, setNarrationOn] = useState(() => isNarrationEnabled());
+
+  const settings = view?.settings || {};
+  const [timers, setTimers] = useState({
+    mafiaSecs: String(settings.mafiaSecs ?? 45),
+    doctorSecs: String(settings.doctorSecs ?? 30),
+    discussionSecs: String(settings.discussionSecs ?? 120),
+    voteSecs: String(settings.voteSecs ?? 45),
+  });
+
+  useEffect(() => {
+    setTimers({
+      mafiaSecs: String(settings.mafiaSecs ?? 45),
+      doctorSecs: String(settings.doctorSecs ?? 30),
+      discussionSecs: String(settings.discussionSecs ?? 120),
+      voteSecs: String(settings.voteSecs ?? 45),
+    });
+  }, [settings.mafiaSecs, settings.doctorSecs, settings.discussionSecs, settings.voteSecs]);
+
   const meId = view?.me?.id;
   const isCreator = view?.creatorId === meId;
   const players = view?.players || [];
-  const meta = view?.meta || { devMode: false, minPlayers: 6, maxPlayers: 15 };
+  const meta = view?.meta || { devMode: false, minPlayers: 6, maxPlayers: 15, lanIps: [] };
   const minPlayers = meta.minPlayers ?? 6;
   const maxPlayers = meta.maxPlayers ?? 15;
   const canStart = players.length >= minPlayers && players.length <= maxPlayers;
   const roleOptions = view?.edition === "grandma" ? ROLE_OPTIONS_GRANDMA : ROLE_OPTIONS_SIMPLE;
+  const joinUrl = useMemo(() => buildJoinUrl(view.code, meta.lanIps), [view.code, meta.lanIps]);
 
   const defaults = useMemo(() => defaultAssignments(players, view?.edition), [players, view?.edition]);
   const effectiveAssignments = { ...defaults, ...assignments };
@@ -31,15 +63,53 @@ export default function LobbyScreen({ view, api }) {
     setAssignments({});
     setBusy("");
   }
+  async function saveTimers() {
+    setBusy("timers"); setMsg("");
+    const payload = {
+      mafiaSecs: Number(timers.mafiaSecs),
+      doctorSecs: Number(timers.doctorSecs),
+      discussionSecs: Number(timers.discussionSecs),
+      voteSecs: Number(timers.voteSecs),
+    };
+    const res = await api(CLIENT_EVENTS.ROOM_SETTINGS, { timers: payload });
+    if (!res?.ok) setMsg(res?.error?.message || "Could not save timers.");
+    else setMsg("Timer settings updated.");
+    setBusy("");
+  }
   async function start() {
+    initAudio();
     setBusy("start"); setMsg("");
     const res = await api(CLIENT_EVENTS.GAME_START, {});
     if (!res?.ok) setMsg(res?.error?.message || "Could not start game.");
     setBusy("");
   }
+  async function kick(playerId, name) {
+    setBusy(`kick:${playerId}`); setMsg("");
+    const res = await api(CLIENT_EVENTS.HOST_KICK, { playerId });
+    if (!res?.ok) setMsg(res?.error?.message || `Could not kick ${name}.`);
+    setBusy("");
+  }
   async function copyCode() {
     try { await navigator.clipboard.writeText(view.code); setMsg("Room code copied."); }
     catch { setMsg(`Room code: ${view.code}`); }
+  }
+  async function copyLink() {
+    try { await navigator.clipboard.writeText(joinUrl); setMsg("Invite link copied."); }
+    catch { setMsg(joinUrl); }
+  }
+  function toggleNarration() {
+    const next = !narrationOn;
+    if (next) initAudio();
+    setNarrationEnabled(next);
+    setNarrationOn(next);
+  }
+  function testNarration() {
+    initAudio();
+    if (!narrationOn) {
+      setNarrationEnabled(true);
+      setNarrationOn(true);
+    }
+    playNarrationCue("dawn");
   }
   async function addBot() {
     setBusy("bot"); setMsg("");
@@ -81,7 +151,7 @@ export default function LobbyScreen({ view, api }) {
           <div>
             <p className="text-sm font-semibold uppercase tracking-[0.2em] text-indigo-300">Lobby</p>
             <h2 className="mt-2 text-3xl font-black text-white">Room {view.code}</h2>
-            <p className="mt-2 text-sm text-slate-400">Share this code so others can join on their device.</p>
+            <p className="mt-2 text-sm text-slate-400">Share this code or scan the QR code to join.</p>
           </div>
           <Button variant="secondary" onClick={copyCode} className="min-h-[44px]">Copy code</Button>
         </div>
@@ -92,20 +162,94 @@ export default function LobbyScreen({ view, api }) {
           <Stat label="Status" value={canStart ? "Ready to start" : `Need ${minPlayers} players`} />
         </div>
 
+        <div className="mt-6 flex flex-col items-center gap-4 rounded-2xl border border-slate-800 bg-slate-950/40 p-4 sm:flex-row">
+          <QrCode value={joinUrl} size={140} className="shrink-0" />
+          <div className="min-w-0 flex-1 text-center sm:text-left">
+            <div className="text-sm font-semibold text-slate-200">QR join</div>
+            <p className="mt-1 break-all text-xs text-slate-400">{joinUrl}</p>
+            <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
+              <Button variant="secondary" onClick={copyLink} className="min-h-[40px] px-3 py-1.5 text-xs">
+                Copy invite link
+              </Button>
+            </div>
+          </div>
+        </div>
+
         {isCreator ? (
           <div className="mt-6 space-y-4 rounded-2xl border border-slate-800 bg-slate-950/40 p-4">
-            <div className="text-sm font-semibold text-slate-200">Room settings</div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-semibold text-slate-200">Room settings</div>
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" onClick={toggleNarration} className="min-h-[36px] px-2.5 py-1 text-xs">
+                  {narrationOn ? "🔊 Narration on" : "🔇 Muted"}
+                </Button>
+                <Button variant="secondary" onClick={testNarration} className="min-h-[36px] px-2.5 py-1 text-xs">
+                  Test voice
+                </Button>
+              </div>
+            </div>
+
             <Select label="Edition" value={view.edition} onChange={(e) => updateEdition(e.target.value)} disabled={busy === "settings"}>
               <option value="simple">Simple</option>
               <option value="grandma">Grandma</option>
             </Select>
+
+            <div>
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Phase timers (seconds)</div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <Input
+                  label="Mafia"
+                  type="number"
+                  min={5}
+                  max={600}
+                  value={timers.mafiaSecs}
+                  onChange={(e) => setTimers((t) => ({ ...t, mafiaSecs: e.target.value }))}
+                />
+                <Input
+                  label="Doctor"
+                  type="number"
+                  min={5}
+                  max={600}
+                  value={timers.doctorSecs}
+                  onChange={(e) => setTimers((t) => ({ ...t, doctorSecs: e.target.value }))}
+                />
+                <Input
+                  label="Discussion"
+                  type="number"
+                  min={5}
+                  max={600}
+                  value={timers.discussionSecs}
+                  onChange={(e) => setTimers((t) => ({ ...t, discussionSecs: e.target.value }))}
+                />
+                <Input
+                  label="Vote"
+                  type="number"
+                  min={5}
+                  max={600}
+                  value={timers.voteSecs}
+                  onChange={(e) => setTimers((t) => ({ ...t, voteSecs: e.target.value }))}
+                />
+              </div>
+              <Button variant="secondary" onClick={saveTimers} disabled={busy !== ""} className="mt-3 min-h-[40px] px-3 py-1.5 text-xs">
+                {busy === "timers" ? "Saving..." : "Save timers"}
+              </Button>
+            </div>
+
             <Button className="w-full" onClick={start} disabled={!canStart || busy === "start"}>
               {busy === "start" ? "Starting..." : "Start game"}
             </Button>
             {!canStart && <p className="text-sm text-slate-400">You need at least {minPlayers} players to start (max {maxPlayers}).</p>}
           </div>
         ) : (
-          <Banner tone="info" className="mt-6">Waiting for the room creator to start the game.</Banner>
+          <div className="mt-6 space-y-3">
+            <Banner tone="info">Waiting for the room creator to start the game.</Banner>
+            <div className="grid grid-cols-2 gap-2 text-xs text-slate-400 sm:grid-cols-4">
+              <Stat label="Mafia" value={`${settings.mafiaSecs ?? 45}s`} />
+              <Stat label="Doctor" value={`${settings.doctorSecs ?? 30}s`} />
+              <Stat label="Discussion" value={`${settings.discussionSecs ?? 120}s`} />
+              <Stat label="Vote" value={`${settings.voteSecs ?? 45}s`} />
+            </div>
+          </div>
         )}
 
         {isCreator && meta.devMode && (
@@ -150,6 +294,16 @@ export default function LobbyScreen({ view, api }) {
                 </div>
                 <div className="flex items-center gap-2">
                   {p.id === view.creatorId && <Badge tone="amber">Creator</Badge>}
+                  {isCreator && p.id !== meId && (
+                    <Button
+                      variant="ghost"
+                      className="min-h-[36px] px-2.5 py-1 text-xs text-rose-300 hover:bg-rose-950/40"
+                      onClick={() => kick(p.id, p.name)}
+                      disabled={busy !== ""}
+                    >
+                      Kick
+                    </Button>
+                  )}
                   <span className={`h-2.5 w-2.5 rounded-full ${p.connected ? "bg-emerald-400" : "bg-slate-600"}`} aria-label={p.connected ? "Connected" : "Disconnected"} />
                 </div>
               </li>

@@ -24,6 +24,7 @@ export function projectView(game, playerId) {
     phase: game.phase,
     round: game.round,
     phaseEndsAt: game.phaseEndsAt || null,
+    paused: !!game.paused,
     settings: { ...game.settings },
     players: game.players.map(buildPublicPlayer),
     me: self
@@ -33,6 +34,7 @@ export function projectView(game, playerId) {
           alive: self.alive,
           connected: !!self.connected,
           roleId: self.roleId,
+          roleConfirmed: !!game.roleConfirmations?.[self.id],
         }
       : null,
     creatorId: game.creatorId || null,

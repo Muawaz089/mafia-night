@@ -40,7 +40,7 @@ export default function SpectatorScreen({ view }) {
               You can watch public game information. You cannot act or vote.
             </p>
           </div>
-          <Timer phaseEndsAt={view?.phaseEndsAt} />
+          <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
 
         <Banner tone="info" className="mt-6">

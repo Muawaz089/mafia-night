@@ -20,7 +20,7 @@ export default function NightSleepingScreen({ view }) {
                 : "Wait for the next phase."}
             </p>
             <div className="mt-8">
-              <Timer phaseEndsAt={view?.phaseEndsAt} />
+              <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
             </div>
             <div className="mt-10 w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900/40 p-4">
               <div className="text-xs uppercase tracking-wide text-slate-500">Tip</div>

@@ -26,7 +26,7 @@ export default function VoteResultScreen({ view }) {
               {eliminatedId ? "The player with the most votes is out. Their role is now public." : "The vote was tied or everyone abstained."}
             </p>
           </div>
-          <Timer phaseEndsAt={view?.phaseEndsAt} />
+          <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
 
         <div className="mt-6">

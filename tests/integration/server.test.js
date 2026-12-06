@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createAppServer } from "../../server/index.js";
 import { BotClient, waitFor, sleep } from "../helpers/botClient.js";
-import { PHASES, CLIENT_EVENTS } from "../../shared/events.js";
+import { PHASES, CLIENT_EVENTS, SERVER_EVENTS } from "../../shared/events.js";
 import { ROLE_IDS } from "../../server/engine/roles.js";
 
 let servers = [];
@@ -143,7 +143,7 @@ function assertNoHiddenInfoLeaks(clients) {
 
 async function playToGameOver(clients, { creatorIndex = 0, edition = "simple" } = {}) {
   const creator = clients[creatorIndex];
-  const createRes = await creator.createRoom({ edition, settings: { mafiaSecs: 2, doctorSecs: 2, discussionSecs: 1, voteSecs: 2 } });
+  const createRes = await creator.createRoom({ edition, settings: { mafiaSecs: 1, doctorSecs: 1, discussionSecs: 1, voteSecs: 1 } });
   expect(createRes.ok).toBe(true);
   const code = createRes.code;
 
@@ -262,4 +262,79 @@ describe("M2 server integration", () => {
       await closeAll(clients);
     }
   }, 40_000);
+
+  it("supports host kick in lobby and notifies kicked socket", async () => {
+    const { url } = await start();
+    const clients = makeClients(url, 6);
+    await connectAll(clients);
+    try {
+      const createRes = await clients[0].createRoom({ edition: "simple" });
+      for (let i = 1; i < clients.length; i++) await clients[i].joinRoom(createRes.code);
+
+      let kickedPayload = null;
+      clients[5].socket.on(SERVER_EVENTS.ROOM_KICKED, (p) => { kickedPayload = p; });
+
+      const kickRes = await clients[0].emitAck(CLIENT_EVENTS.HOST_KICK, { playerId: clients[5].playerId });
+      expect(kickRes.ok).toBe(true);
+
+      await waitFor(() => kickedPayload !== null, { timeoutMs: 3000 });
+      expect(kickedPayload.code).toBe(createRes.code);
+      await waitFor(() => clients[0].latestView?.players?.length === 5, { timeoutMs: 3000 });
+    } finally {
+      await closeAll(clients);
+    }
+  }, 20_000);
+
+  it("supports host pause/resume, extend discussion timer, and restart to lobby", async () => {
+    const { url } = await start();
+    const clients = makeClients(url, 6);
+    await connectAll(clients);
+    try {
+      const cues = [];
+      clients[0].socket.on(SERVER_EVENTS.NARRATOR_CUE, (p) => cues.push(p.cue));
+
+      const createRes = await clients[0].createRoom({
+        edition: "simple",
+        settings: { mafiaSecs: 2, doctorSecs: 2, discussionSecs: 10, voteSecs: 2 },
+      });
+      for (let i = 1; i < clients.length; i++) await clients[i].joinRoom(createRes.code);
+      await clients[0].startGame();
+
+      // Wait until DAWN, verify night narration cues, then skip to DISCUSSION
+      await waitFor(() => clients[0].latestView?.phase === PHASES.DAWN, { timeoutMs: 10_000 });
+      expect(cues).toContain("night_start");
+      expect(cues).toContain("mafia_wake");
+      expect(cues).toContain("dawn");
+
+      await clients[0].skip();
+      await waitFor(() => clients[0].latestView?.phase === PHASES.DISCUSSION, { timeoutMs: 5_000 });
+
+      // Extend discussion timer by 30s
+      const beforeEnd = clients[0].latestView.phaseEndsAt;
+      const extRes = await clients[0].emitAck(CLIENT_EVENTS.HOST_EXTEND, { seconds: 30 });
+      expect(extRes.ok).toBe(true);
+      expect(extRes.phaseEndsAt).toBeGreaterThan(beforeEnd + 25_000);
+
+      // Pause then resume preserves remaining time
+      const pauseRes = await clients[0].pause();
+      expect(pauseRes.ok).toBe(true);
+      expect(pauseRes.paused).toBe(true);
+      await waitFor(() => clients[1].latestView?.paused === true, { timeoutMs: 3000 });
+
+      await sleep(150);
+      const resumeRes = await clients[0].pause();
+      expect(resumeRes.ok).toBe(true);
+      expect(resumeRes.paused).toBe(false);
+      await waitFor(() => clients[1].latestView?.paused === false && clients[1].latestView?.phaseEndsAt > Date.now(), { timeoutMs: 3000 });
+
+      // Host restart returns all players to LOBBY
+      const restartRes = await clients[0].emitAck(CLIENT_EVENTS.HOST_RESTART, {});
+      expect(restartRes.ok).toBe(true);
+      await waitFor(() => clients.every((c) => c.latestView?.phase === PHASES.LOBBY), { timeoutMs: 3000 });
+      expect(clients[0].latestView.players).toHaveLength(6);
+      expect(clients[0].latestView.log).toEqual([]);
+    } finally {
+      await closeAll(clients);
+    }
+  }, 25_000);
 });

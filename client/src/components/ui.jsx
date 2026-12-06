@@ -23,18 +23,19 @@ export function Button({ children, className = "", variant = "primary", ...props
   );
 }
 
-export function Input({ label, hint, className = "", ...props }) {
+export const Input = React.forwardRef(function Input({ label, hint, className = "", ...props }, ref) {
   return (
     <label className="block">
       {label && <div className="mb-1.5 text-sm font-medium text-slate-300">{label}</div>}
       <input
+        ref={ref}
         className={`w-full rounded-xl border border-slate-700 bg-slate-950/70 px-4 py-3 min-h-[48px] text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-400/30 ${className}`}
         {...props}
       />
       {hint && <div className="mt-1.5 text-xs text-slate-400">{hint}</div>}
     </label>
   );
-}
+});
 
 export function Select({ label, children, className = "", ...props }) {
   return (

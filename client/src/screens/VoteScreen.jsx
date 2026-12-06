@@ -29,7 +29,7 @@ export default function VoteScreen({ view, api }) {
             <h2 className="mt-2 text-3xl font-black text-white">Cast your vote</h2>
             <p className="mt-2 text-sm text-slate-400">Choose one player to eliminate, or abstain. Your vote is secret.</p>
           </div>
-          <Timer phaseEndsAt={view?.phaseEndsAt} />
+          <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
 
         {hasVoted ? (

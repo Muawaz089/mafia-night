@@ -7,11 +7,12 @@ import { Server } from "socket.io";
 import { CLIENT_EVENTS, SERVER_EVENTS } from "../shared/events.js";
 import { RoomManager } from "./rooms.js";
 import { ACTIONS } from "./engine/game.js";
+import { getLanIps } from "./config/network.js";
 
 export function createAppServer({ logger = console } = {}) {
   const app = express();
   app.get("/health", (_req, res) => {
-    res.json({ ok: true });
+    res.json({ ok: true, lanIps: getLanIps() });
   });
 
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -62,6 +63,8 @@ export function createAppServer({ logger = console } = {}) {
     socket.on(CLIENT_EVENTS.HOST_PAUSE, (payload, ack) => rooms.hostPause(socket, payload, ack));
     socket.on(CLIENT_EVENTS.HOST_SKIP, (payload, ack) => rooms.hostSkip(socket, payload, ack));
     socket.on(CLIENT_EVENTS.HOST_KICK, (payload, ack) => rooms.hostKick(socket, payload, ack));
+    socket.on(CLIENT_EVENTS.HOST_RESTART, (payload, ack) => rooms.hostRestart(socket, payload, ack));
+    socket.on(CLIENT_EVENTS.HOST_EXTEND, (payload, ack) => rooms.hostExtend(socket, payload, ack));
 
     // Dev tools (server enforces dev-mode)
     socket.on("dev:addBot", (payload, ack) => rooms.devAddBot(socket, payload, ack));
@@ -83,6 +86,10 @@ export async function startServer({ port = process.env.PORT || 3000, logger = co
   const address = httpServer.address();
   const actualPort = typeof address === "object" && address ? address.port : port;
   logger.log?.(`Mafia Night server listening on port ${actualPort}`);
+  const lanIps = getLanIps();
+  if (lanIps.length > 0) {
+    logger.log?.(`Local network URLs: ${lanIps.map((ip) => `http://${ip}:${actualPort}`).join(", ")}`);
+  }
   if (isDev) logger.log?.("DEV_MODE enabled: dev tools and min players=3 are active.");
   return { app, httpServer, io, rooms, port: actualPort };
 }

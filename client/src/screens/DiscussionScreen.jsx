@@ -22,6 +22,12 @@ export default function DiscussionScreen({ view, api }) {
     if (!res?.ok) setMsg(res?.error?.message || "Could not pause.");
     setBusy("");
   }
+  async function doExtend() {
+    setBusy("extend"); setMsg("");
+    const res = await api(CLIENT_EVENTS.HOST_EXTEND, { seconds: 30 });
+    if (!res?.ok) setMsg(res?.error?.message || "Could not extend timer.");
+    setBusy("");
+  }
 
   return (
     <div className="grid flex-1 gap-6 lg:grid-cols-[1fr_0.9fr]">
@@ -32,7 +38,7 @@ export default function DiscussionScreen({ view, api }) {
             <h2 className="mt-2 text-3xl font-black text-white">Discuss</h2>
             <p className="mt-2 text-sm text-slate-400">Talk face to face. Share suspicions, defend yourself, and get ready to vote.</p>
           </div>
-          <Timer phaseEndsAt={view?.phaseEndsAt} />
+          <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
 
         <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/40 p-5">
@@ -49,10 +55,13 @@ export default function DiscussionScreen({ view, api }) {
             <div className="text-sm font-semibold text-slate-200">Host controls</div>
             <div className="mt-3 flex flex-col gap-3 sm:flex-row">
               <Button variant="secondary" onClick={doPause} disabled={busy !== ""} className="w-full sm:w-auto">
-                {busy === "pause" ? "..." : "Pause / Resume"}
+                {busy === "pause" ? "..." : view?.paused ? "Resume" : "Pause"}
               </Button>
-              <Button variant="primary" onClick={doSkip} disabled={busy !== ""} className="w-full sm:w-auto">
-                {busy === "skip" ? "Skipping..." : "Skip timer / phase"}
+              <Button variant="secondary" onClick={doExtend} disabled={busy !== "" || !!view?.paused} className="w-full sm:w-auto">
+                {busy === "extend" ? "..." : "+30s"}
+              </Button>
+              <Button variant="primary" onClick={doSkip} disabled={busy !== "" || !!view?.paused} className="w-full sm:w-auto">
+                {busy === "skip" ? "Skipping..." : "Skip to vote"}
               </Button>
             </div>
             {msg && <p className="mt-3 text-sm text-rose-300">{msg}</p>}

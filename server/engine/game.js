@@ -214,10 +214,10 @@ function resolveVote(state) {
     const target = players.find((p) => p.id === eliminatedId);
     if (target && target.alive) {
       target.alive = false;
-      events.push({ type: EVENT_TYPES.ELIMINATED, playerId: eliminatedId, cause: "VOTE" });
+      events.push({ type: EVENT_TYPES.ELIMINATED, playerId: eliminatedId, cause: "VOTE", round: state.round });
     }
   }
-  events.push({ type: EVENT_TYPES.VOTE_RESULT, totals, eliminatedId });
+  events.push({ type: EVENT_TYPES.VOTE_RESULT, totals, eliminatedId, round: state.round });
 
   let next = {
     ...state,

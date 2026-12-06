@@ -1,11 +1,28 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Button, Card, Input, Select } from "../components/ui.jsx";
+
+function initialCodeFromUrl() {
+  if (typeof window === "undefined") return "";
+  try {
+    const raw = new URLSearchParams(window.location.search).get("code") || "";
+    return raw.trim().toUpperCase().slice(0, 8);
+  } catch {
+    return "";
+  }
+}
 
 export default function HomeScreen({ onCreate, onJoin, busy }) {
   const [name, setName] = useState("");
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(() => initialCodeFromUrl());
   const [edition, setEdition] = useState("simple");
   const [mode, setMode] = useState("join");
+  const nameRef = useRef(null);
+
+  useEffect(() => {
+    if (code && nameRef.current) {
+      nameRef.current.focus();
+    }
+  }, []);
 
   const nameOk = name.trim().length > 0;
   const codeOk = code.trim().length >= 4;
@@ -43,6 +60,7 @@ export default function HomeScreen({ onCreate, onJoin, busy }) {
 
           <div className="mt-6 space-y-4">
             <Input
+              ref={nameRef}
               label="Your name"
               placeholder="e.g. Alex"
               maxLength={24}

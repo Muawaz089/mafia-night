@@ -11,13 +11,23 @@ export class TimerService {
     const secs = secondsForPhase(phase, settings);
     if (secs == null) return null;
     const endsAt = Date.now() + secs * 1000;
+    return this.scheduleAt(roomCode, phase, endsAt);
+  }
+
+  scheduleAt(roomCode, phase, endsAt) {
+    this.clear(roomCode);
+    const ms = Math.max(0, endsAt - Date.now());
     const handle = setTimeout(() => {
       this.timers.delete(roomCode);
       this.onTimeout(roomCode, phase);
-    }, secs * 1000);
+    }, ms);
     if (typeof handle.unref === "function") handle.unref();
     this.timers.set(roomCode, { handle, phase, endsAt });
     return endsAt;
+  }
+
+  reschedule(roomCode, phase, endsAt) {
+    return this.scheduleAt(roomCode, phase, endsAt);
   }
 
   clear(roomCode) {

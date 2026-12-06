@@ -23,8 +23,16 @@ function formatSec(total) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-export function Timer({ phaseEndsAt, className = "" }) {
+export function Timer({ phaseEndsAt, paused = false, className = "" }) {
   const t = useCountdown(phaseEndsAt);
+  if (paused) {
+    return (
+      <div className={`inline-flex items-center gap-2 rounded-full border border-amber-700 bg-amber-950/70 px-3 py-1.5 text-sm font-semibold text-amber-200 ${className}`}>
+        <span aria-hidden="true">⏸</span>
+        <span>Paused</span>
+      </div>
+    );
+  }
   if (!t) return null;
   const urgent = t.remainingSec <= 10;
   return (

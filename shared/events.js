@@ -42,6 +42,8 @@ export const CLIENT_EVENTS = Object.freeze({
   HOST_PAUSE: "host:pause",
   HOST_SKIP: "host:skip",
   HOST_KICK: "host:kick",
+  HOST_RESTART: "host:restart",
+  HOST_EXTEND: "host:extend",
 });
 
 export const SERVER_EVENTS = Object.freeze({
@@ -49,5 +51,6 @@ export const SERVER_EVENTS = Object.freeze({
   NARRATOR_CUE: "narrator:cue",
   ANNOUNCE: "announce",
   GAME_OVER: "game:over",
+  ROOM_KICKED: "room:kicked",
   ERROR: "error",
 });

@@ -31,8 +31,9 @@ const ROLE_INFO = {
 
 export default function RoleRevealScreen({ view, api }) {
   const [revealed, setRevealed] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
+  const [confirmedLocal, setConfirmedLocal] = useState(false);
   const holdRef = useRef(null);
+  const confirmed = confirmedLocal || !!view?.me?.roleConfirmed;
   const roleId = view?.me?.roleId;
   const info = ROLE_INFO[roleId] || { label: roleId || "Unknown", tone: "text-slate-200", ring: "ring-slate-500/40", description: "" };
 
@@ -45,7 +46,7 @@ export default function RoleRevealScreen({ view, api }) {
   }, []);
 
   async function confirmRole() {
-    setConfirmed(true);
+    setConfirmedLocal(true);
     await api("role:confirm", {});
   }
 
@@ -85,7 +86,7 @@ export default function RoleRevealScreen({ view, api }) {
                 Hold to reveal. Release to hide. Keep your screen private.
               </p>
             </div>
-            <Timer phaseEndsAt={view?.phaseEndsAt} />
+            <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
           </div>
 
           <div className="mt-8 flex justify-center">

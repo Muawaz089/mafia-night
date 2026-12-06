@@ -6,6 +6,7 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
+    "sim": "node tests/sim/simulate.js --games=2000",
     "dev": "concurrently -k \"cross-env DEV_MODE=1 node server/index.js\" \"vite\"",
     "dev:server": "cross-env DEV_MODE=1 node server/index.js",
     "dev:client": "vite",

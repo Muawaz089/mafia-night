@@ -37,7 +37,7 @@ export default function DawnScreen({ view, api }) {
             <h2 className="mt-2 text-3xl font-black text-white">What happened last night</h2>
             <p className="mt-2 text-sm text-slate-400">Public announcements for everyone.</p>
           </div>
-          <Timer phaseEndsAt={view?.phaseEndsAt} />
+          <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
 
         <div className="mt-6 space-y-3">
