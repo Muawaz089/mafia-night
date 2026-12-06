@@ -1,0 +1,53 @@
+export const PHASES = Object.freeze({
+  LOBBY: "LOBBY",
+  ROLE_REVEAL: "ROLE_REVEAL",
+  NIGHT_MAFIA: "NIGHT_MAFIA",
+  NIGHT_DOCTOR: "NIGHT_DOCTOR",
+  DAWN: "DAWN",
+  DISCUSSION: "DISCUSSION",
+  VOTE: "VOTE",
+  VOTE_RESULT: "VOTE_RESULT",
+  GAME_OVER: "GAME_OVER",
+});
+
+export const EDITIONS = Object.freeze({
+  SIMPLE: "simple",
+  GRANDMA: "grandma",
+});
+
+export const TEAMS = Object.freeze({
+  MAFIA: "mafia",
+  TOWN: "town",
+});
+
+export const EVENT_TYPES = Object.freeze({
+  ELIMINATED: "Eliminated",
+  ATTACKED_BUT_SAVED: "AttackedButSaved",
+  MAFIA_REMOVED: "MafiaRemoved",
+  NOBODY_DIED: "NobodyDied",
+  VOTE_RESULT: "VoteResult",
+  GAME_OVER: "GameOver",
+});
+
+export const CLIENT_EVENTS = Object.freeze({
+  ROOM_CREATE: "room:create",
+  ROOM_JOIN: "room:join",
+  ROOM_REJOIN: "room:rejoin",
+  ROOM_SETTINGS: "room:settings",
+  GAME_START: "game:start",
+  NIGHT_SELECT: "night:select",
+  NIGHT_LOCK: "night:lock",
+  NIGHT_SAVE: "night:save",
+  VOTE_CAST: "vote:cast",
+  HOST_PAUSE: "host:pause",
+  HOST_SKIP: "host:skip",
+  HOST_KICK: "host:kick",
+});
+
+export const SERVER_EVENTS = Object.freeze({
+  STATE_UPDATE: "state:update",
+  NARRATOR_CUE: "narrator:cue",
+  ANNOUNCE: "announce",
+  GAME_OVER: "game:over",
+  ERROR: "error",
+});

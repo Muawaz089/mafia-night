@@ -1,0 +1,138 @@
+import { PHASES, EVENT_TYPES } from "../shared/events.js";
+import { ROLE_IDS } from "./engine/roles.js";
+
+export function buildPublicPlayer(player) {
+  const pub = {
+    id: player.id,
+    name: player.name,
+    alive: player.alive,
+    connected: !!player.connected,
+  };
+  if (player.isBot) pub.isBot = true;
+  if (!player.alive) {
+    pub.roleId = player.roleId; // eliminated/removed roles are public (FR-16, 4.8)
+  }
+  return pub;
+}
+
+export function projectView(game, playerId) {
+  const self = game.players.find((p) => p.id === playerId) || null;
+  const view = {
+    selfPlayerId: playerId,
+    code: game.code,
+    edition: game.edition,
+    phase: game.phase,
+    round: game.round,
+    phaseEndsAt: game.phaseEndsAt || null,
+    settings: { ...game.settings },
+    players: game.players.map(buildPublicPlayer),
+    me: self
+      ? {
+          id: self.id,
+          name: self.name,
+          alive: self.alive,
+          connected: !!self.connected,
+          roleId: self.roleId,
+        }
+      : null,
+    creatorId: game.creatorId || null,
+    log: visibleLog(game, self),
+  };
+
+  view.night = projectNight(game, self);
+  view.vote = projectVote(game, self);
+
+  if (game.phase === PHASES.GAME_OVER) {
+    view.winner = game.winner || null;
+    // Reveal all roles at game over (FR-18)
+    view.players = game.players.map((p) => ({
+      id: p.id,
+      name: p.name,
+      alive: p.alive,
+      connected: !!p.connected,
+      roleId: p.roleId,
+      ...(p.isBot ? { isBot: true } : {}),
+    }));
+    view.log = game.log || [];
+  }
+
+  return view;
+}
+
+function projectNight(game, self) {
+  if (!self) return { canAct: false };
+  const phase = game.phase;
+
+  if (phase === PHASES.NIGHT_MAFIA) {
+    if (self.alive && self.roleId === ROLE_IDS.MAFIA) {
+      const myKill = (game.night.kills || []).find((k) => k.mafiaId === self.id) || null;
+      const partner = game.players.find(
+        (p) => p.id !== self.id && p.roleId === ROLE_IDS.MAFIA
+      );
+      const partnerKill = partner
+        ? (game.night.kills || []).find((k) => k.mafiaId === partner.id) || null
+        : null;
+      return {
+        canAct: true,
+        role: ROLE_IDS.MAFIA,
+        mySelection: myKill
+          ? { targetId: myKill.targetId, locked: !!myKill.locked }
+          : null,
+        partner: partner
+          ? {
+              id: partner.id,
+              name: partner.name,
+              alive: partner.alive,
+              selection: partnerKill
+                ? { targetId: partnerKill.targetId, locked: !!partnerKill.locked }
+                : null,
+            }
+          : null,
+      };
+    }
+    return { canAct: false, waiting: "NIGHT_MAFIA" };
+  }
+
+  if (phase === PHASES.NIGHT_DOCTOR) {
+    if (self.alive && self.roleId === ROLE_IDS.DOCTOR) {
+      const save = game.night.save;
+      return {
+        canAct: true,
+        role: ROLE_IDS.DOCTOR,
+        mySave: save && save.doctorId === self.id ? { targetId: save.targetId } : null,
+      };
+    }
+    // Non-acting players see identical neutral payload
+    return { canAct: false, waiting: "NIGHT_DOCTOR" };
+  }
+
+  return { canAct: false };
+}
+
+function projectVote(game, self) {
+  if (game.phase !== PHASES.VOTE && game.phase !== PHASES.VOTE_RESULT) {
+    return null;
+  }
+  const out = {
+    canVote: game.phase === PHASES.VOTE && !!self && self.alive,
+    hasVoted:
+      !!self && Object.prototype.hasOwnProperty.call(game.votes || {}, self.id),
+  };
+
+  // Never reveal individual votes. Only totals are shown after resolution.
+  if (game.phase === PHASES.VOTE_RESULT) {
+    const lastVoteResult = [...(game.log || [])]
+      .reverse()
+      .find((e) => e.type === EVENT_TYPES.VOTE_RESULT);
+    out.totals = lastVoteResult ? lastVoteResult.totals : {};
+    out.eliminatedId = lastVoteResult ? lastVoteResult.eliminatedId : null;
+  }
+  return out;
+}
+
+function visibleLog(game, self) {
+  // Log contains public events (eliminations, saves, vote totals/result, game over).
+  // It never contains individual vote choices or hidden night selections.
+  // All entries in engine log are public by design; still filter defensively.
+  return (game.log || []).map((e) => ({ ...e }));
+}

@@ -1,0 +1,223 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createSocket, emitAck } from "./socket.js";
+import { loadSession, saveSession, clearSession } from "./lib/session.js";
+import { PHASES, CLIENT_EVENTS, SERVER_EVENTS } from "../../shared/events.js";
+import { Banner, Button, Card } from "./components/ui.jsx";
+import HomeScreen from "./screens/HomeScreen.jsx";
+import LobbyScreen from "./screens/LobbyScreen.jsx";
+import RoleRevealScreen from "./screens/RoleRevealScreen.jsx";
+import NightMafiaScreen from "./screens/NightMafiaScreen.jsx";
+import NightDoctorScreen from "./screens/NightDoctorScreen.jsx";
+import NightSleepingScreen from "./screens/NightSleepingScreen.jsx";
+import DawnScreen from "./screens/DawnScreen.jsx";
+import DiscussionScreen from "./screens/DiscussionScreen.jsx";
+import VoteScreen from "./screens/VoteScreen.jsx";
+import VoteResultScreen from "./screens/VoteResultScreen.jsx";
+import GameOverScreen from "./screens/GameOverScreen.jsx";
+import SpectatorScreen from "./screens/SpectatorScreen.jsx";
+
+export default function App() {
+  const socketRef = useRef(null);
+  const [connected, setConnected] = useState(false);
+  const [joining, setJoining] = useState(false);
+  const [session, setSession] = useState(() => loadSession());
+  const [view, setView] = useState(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const socket = useMemo(() => {
+    const s = createSocket();
+    socketRef.current = s;
+    return s;
+  }, []);
+
+  useEffect(() => {
+    function onConnect() {
+      setConnected(true);
+      setError("");
+      const sess = loadSession();
+      if (sess?.code && sess?.playerId && sess?.rejoinToken) {
+        socket.emit(
+          CLIENT_EVENTS.ROOM_REJOIN,
+          { code: sess.code, playerId: sess.playerId, rejoinToken: sess.rejoinToken },
+          (res) => {
+            if (res?.ok) {
+              const next = { code: res.code, playerId: res.playerId, rejoinToken: res.rejoinToken, name: sess.name };
+              setSession(next);
+              saveSession(next);
+              if (res.view) setView(res.view);
+            } else {
+              clearSession();
+              setSession(null);
+              setView(null);
+              setNotice("Previous session expired. Create or join a room.");
+            }
+          }
+        );
+      }
+    }
+    function onDisconnect() {
+      setConnected(false);
+    }
+    function onStateUpdate(nextView) {
+      setView(nextView);
+      setError("");
+    }
+    function onServerError(err) {
+      setError(err?.message || "Server error.");
+    }
+
+    socket.on("connect", onConnect);
+    socket.on("disconnect", onDisconnect);
+    socket.on(SERVER_EVENTS.STATE_UPDATE, onStateUpdate);
+    socket.on(SERVER_EVENTS.ERROR, onServerError);
+    socket.connect();
+
+    return () => {
+      socket.off("connect", onConnect);
+      socket.off("disconnect", onDisconnect);
+      socket.off(SERVER_EVENTS.STATE_UPDATE, onStateUpdate);
+      socket.off(SERVER_EVENTS.ERROR, onServerError);
+      socket.disconnect();
+    };
+  }, [socket]);
+
+  const api = useCallback((event, payload) => emitAck(socket, event, payload), [socket]);
+
+  async function handleCreate({ name, edition }) {
+    setJoining(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await api(CLIENT_EVENTS.ROOM_CREATE, { name, edition });
+      if (!res?.ok) {
+        setError(res?.error?.message || "Could not create room.");
+        return;
+      }
+      const sess = { code: res.code, playerId: res.playerId, rejoinToken: res.rejoinToken, name };
+      setSession(sess);
+      saveSession(sess);
+      if (res.view) setView(res.view);
+    } finally {
+      setJoining(false);
+    }
+  }
+
+  async function handleJoin({ name, code }) {
+    setJoining(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await api(CLIENT_EVENTS.ROOM_JOIN, { name, code: code.trim().toUpperCase() });
+      if (!res?.ok) {
+        setError(res?.error?.message || "Could not join room.");
+        return;
+      }
+      const sess = { code: res.code, playerId: res.playerId, rejoinToken: res.rejoinToken, name };
+      setSession(sess);
+      saveSession(sess);
+      if (res.view) setView(res.view);
+    } finally {
+      setJoining(false);
+    }
+  }
+
+  function handleLeave() {
+    clearSession();
+    setSession(null);
+    setView(null);
+    setError("");
+    setNotice("Left the room on this device.");
+  }
+
+  const screen = pickScreen(view, session);
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+      <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-4 sm:px-6 lg:px-8">
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/20 text-lg font-black text-indigo-300 ring-1 ring-indigo-500/30">
+              M
+            </div>
+            <div>
+              <div className="text-sm font-bold tracking-wide text-slate-100">Mafia Night</div>
+              <div className="text-xs text-slate-400">
+                {connected ? "Connected" : "Reconnecting..."}
+                {session?.code ? ` · Room ${session.code}` : ""}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {view?.me?.name && (
+              <span className="text-xs text-slate-400">
+                Playing as <span className="font-semibold text-slate-200">{view.me.name}</span>
+              </span>
+            )}
+            {session && (
+              <Button variant="ghost" className="min-h-[40px] px-3 py-2 text-sm" onClick={handleLeave}>
+                Leave
+              </Button>
+            )}
+          </div>
+        </header>
+
+        {error && <Banner tone="error" className="mb-4">{error}</Banner>}
+        {notice && !error && <Banner tone="info" className="mb-4">{notice}</Banner>}
+        {!connected && <Banner tone="warn" className="mb-4">Connection lost. Trying to reconnect...</Banner>}
+
+        <main className="flex flex-1 flex-col">
+          {screen === "HOME" && <HomeScreen onCreate={handleCreate} onJoin={handleJoin} busy={joining} />}
+          {screen === "LOBBY" && <LobbyScreen view={view} api={api} />}
+          {screen === "ROLE_REVEAL" && <RoleRevealScreen view={view} api={api} />}
+          {screen === "NIGHT_MAFIA" && <NightMafiaScreen view={view} api={api} />}
+          {screen === "NIGHT_DOCTOR" && <NightDoctorScreen view={view} api={api} />}
+          {screen === "NIGHT_SLEEPING" && <NightSleepingScreen view={view} />}
+          {screen === "DAWN" && <DawnScreen view={view} api={api} />}
+          {screen === "DISCUSSION" && <DiscussionScreen view={view} api={api} />}
+          {screen === "VOTE" && <VoteScreen view={view} api={api} />}
+          {screen === "VOTE_RESULT" && <VoteResultScreen view={view} api={api} />}
+          {screen === "GAME_OVER" && <GameOverScreen view={view} />}
+          {screen === "SPECTATOR" && <SpectatorScreen view={view} api={api} />}
+          {screen === "LOADING" && (
+            <div className="flex flex-1 items-center justify-center">
+              <Card className="w-full max-w-md p-8 text-center">
+                <div className="text-lg font-semibold text-slate-100">Rejoining room...</div>
+                <p className="mt-2 text-sm text-slate-400">Restoring your game session.</p>
+              </Card>
+            </div>
+          )}
+        </main>
+
+        <footer className="mt-6 pb-2 text-center text-xs text-slate-500">
+          Keep this tab open. If you refresh, you will rejoin automatically.
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+function pickScreen(view, session) {
+  if (!view) return session ? "LOADING" : "HOME";
+  const phase = view.phase;
+  const me = view.me;
+
+  if (phase === PHASES.LOBBY) return "LOBBY";
+  if (phase === PHASES.ROLE_REVEAL) return "ROLE_REVEAL";
+
+  const nightPhase = phase === PHASES.NIGHT_MAFIA || phase === PHASES.NIGHT_DOCTOR;
+  if (nightPhase) {
+    if (view.night?.canAct && me?.alive) {
+      if (phase === PHASES.NIGHT_MAFIA) return "NIGHT_MAFIA";
+      if (phase === PHASES.NIGHT_DOCTOR) return "NIGHT_DOCTOR";
+    }
+    return "NIGHT_SLEEPING";
+  }
+
+  if (phase === PHASES.DAWN) return me?.alive ? "DAWN" : "SPECTATOR";
+  if (phase === PHASES.DISCUSSION) return me?.alive ? "DISCUSSION" : "SPECTATOR";
+  if (phase === PHASES.VOTE) return me?.alive ? "VOTE" : "SPECTATOR";
+  if (phase === PHASES.VOTE_RESULT) return me?.alive ? "VOTE_RESULT" : "SPECTATOR";
+  if (phase === PHASES.GAME_OVER) return "GAME_OVER";
+  return "HOME";
+}

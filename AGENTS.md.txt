@@ -1,0 +1,15 @@
+# Mafia Night - project rules
+Mobile-friendly multiplayer web version of Mafia (6-15 players, phones, one room).
+Source of truth: docs/requirements.md and docs/architecture.md. Follow
+them exactly. If unsure, or a rule seems wrong, ask me. Never change
+game rules silently.
+Stack: Node.js + Express + Socket.IO; React + Vite + Tailwind;
+JavaScript; in-memory state; Vitest.
+Work one milestone at a time (architecture section 15). Stop after each.
+Per milestone: brief plan, code + tests, how to run it, what I should check.
+The engine is pure (no network, timers or UI) and fully tested. Every
+edge case in requirements section 8 needs a test.
+The server is the only authority. Never send hidden info (others' roles,
+night actions, individual votes) to any client.
+Roles are data, so new roles can be added later.
+Keep code simple and commented; explain non-obvious choices briefly.

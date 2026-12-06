@@ -1,0 +1,199 @@
+import { io } from "socket.io-client";
+import { CLIENT_EVENTS, SERVER_EVENTS, PHASES } from "../../shared/events.js";
+import { ROLE_IDS } from "../../server/engine/roles.js";
+
+export class BotClient {
+  constructor({ url, name, logger = null }) {
+    this.url = url;
+    this.name = name;
+    this.logger = logger;
+    this.socket = null;
+    this.playerId = null;
+    this.rejoinToken = null;
+    this.code = null;
+    this.views = [];
+    this.errors = [];
+    this.latestView = null;
+    this._connected = false;
+  }
+
+  async connect() {
+    this.socket = io(this.url, {
+      transports: ["websocket"],
+      forceNew: true,
+      reconnection: true,
+    });
+    this.socket.on(SERVER_EVENTS.STATE_UPDATE, (view) => {
+      this.latestView = view;
+      this.views.push(structuredClone(view));
+      this._maybeAct(view).catch((e) => {
+        this.errors.push({ type: "ACT_ERROR", message: e?.message || String(e) });
+      });
+    });
+    this.socket.on(SERVER_EVENTS.ERROR, (err) => {
+      this.errors.push(err);
+    });
+    await new Promise((resolve, reject) => {
+      this.socket.once("connect", () => {
+        this._connected = true;
+        resolve();
+      });
+      this.socket.once("connect_error", reject);
+    });
+  }
+
+  async disconnect() {
+    if (!this.socket) return;
+    await new Promise((resolve) => {
+      this.socket.once("disconnect", () => resolve());
+      this.socket.disconnect();
+    });
+    this._connected = false;
+  }
+
+  async createRoom({ edition = "simple", settings = {} } = {}) {
+    const res = await this.emitAck(CLIENT_EVENTS.ROOM_CREATE, { name: this.name, edition, settings });
+    this._applyJoinRes(res);
+    return res;
+  }
+
+  async joinRoom(code) {
+    const res = await this.emitAck(CLIENT_EVENTS.ROOM_JOIN, { code, name: this.name });
+    this._applyJoinRes(res);
+    return res;
+  }
+
+  async rejoin() {
+    const res = await this.emitAck(CLIENT_EVENTS.ROOM_REJOIN, {
+      code: this.code,
+      playerId: this.playerId,
+      rejoinToken: this.rejoinToken,
+    });
+    this._applyJoinRes(res);
+    return res;
+  }
+
+  async startGame() {
+    return this.emitAck(CLIENT_EVENTS.GAME_START, {});
+  }
+
+  async setSettings(payload) {
+    return this.emitAck(CLIENT_EVENTS.ROOM_SETTINGS, payload);
+  }
+
+  async skip() {
+    return this.emitAck(CLIENT_EVENTS.HOST_SKIP, {});
+  }
+
+  async pause() {
+    return this.emitAck(CLIENT_EVENTS.HOST_PAUSE, {});
+  }
+
+  _applyJoinRes(res) {
+    if (!res?.ok) return;
+    this.code = res.code;
+    this.playerId = res.playerId;
+    this.rejoinToken = res.rejoinToken;
+    if (res.view) {
+      this.latestView = res.view;
+      this.views.push(structuredClone(res.view));
+    }
+  }
+
+  emitAck(event, payload) {
+    return new Promise((resolve) => {
+      this.socket.emit(event, payload, (res) => resolve(res));
+    });
+  }
+
+  async _maybeAct(view) {
+    if (!view || !view.me) return;
+    const me = view.me;
+    const phase = view.phase;
+
+    if (phase === PHASES.ROLE_REVEAL) {
+      // Confirm role (idempotent on server)
+      await this.emitAck("role:confirm", {});
+      return;
+    }
+
+    if (phase === PHASES.NIGHT_MAFIA && me.alive && me.roleId === ROLE_IDS.MAFIA && view.night?.canAct) {
+      const my = view.night.mySelection;
+      if (my?.locked) return;
+      if (!my?.targetId) {
+        const target = this._pickMafiaTarget(view);
+        if (target) {
+          await this.emitAck(CLIENT_EVENTS.NIGHT_SELECT, { targetId: target.id });
+        }
+      }
+      // lock (even if no target, we can't lock without target; engine rejects, so only lock with target)
+      const after = this.latestView;
+      const myAfter = after?.night?.mySelection;
+      if (after?.phase === PHASES.NIGHT_MAFIA && myAfter?.targetId && !myAfter?.locked) {
+        await this.emitAck(CLIENT_EVENTS.NIGHT_LOCK, {});
+      }
+      return;
+    }
+
+    if (phase === PHASES.NIGHT_DOCTOR && me.alive && me.roleId === ROLE_IDS.DOCTOR && view.night?.canAct) {
+      if (view.night.mySave?.targetId) return;
+      const target = this._pickDoctorTarget(view);
+      if (target) {
+        await this.emitAck(CLIENT_EVENTS.NIGHT_SAVE, { targetId: target.id });
+      }
+      return;
+    }
+
+    if (phase === PHASES.VOTE && me.alive && view.vote?.canVote && !view.vote?.hasVoted) {
+      const target = this._pickVoteTarget(view);
+      // sometimes abstain to exercise path
+      if (!target) {
+        await this.emitAck(CLIENT_EVENTS.VOTE_CAST, { targetId: null });
+      } else {
+        await this.emitAck(CLIENT_EVENTS.VOTE_CAST, { targetId: target.id });
+      }
+    }
+  }
+
+  _pickMafiaTarget(view) {
+    const meId = view.me.id;
+    const candidates = view.players.filter(
+      (p) => p.alive && p.id !== meId && p.id !== view.night?.partner?.id
+    );
+    // Prefer non-mafia partner already excluded; avoid targeting revealed dead etc. (alive only)
+    // Pick deterministically: first by id to keep tests stable-ish.
+    candidates.sort((a, b) => a.id.localeCompare(b.id));
+    return candidates[0] || null;
+  }
+
+  _pickDoctorTarget(view) {
+    // Save self if alive, otherwise first alive.
+    const me = view.players.find((p) => p.id === view.me.id);
+    if (me && me.alive) return me;
+    const alive = view.players.filter((p) => p.alive);
+    alive.sort((a, b) => a.id.localeCompare(b.id));
+    return alive[0] || null;
+  }
+
+  _pickVoteTarget(view) {
+    const meId = view.me.id;
+    const candidates = view.players.filter((p) => p.alive && p.id !== meId);
+    candidates.sort((a, b) => a.id.localeCompare(b.id));
+    // Deterministic: vote first candidate. This ensures progress.
+    return candidates[0] || null;
+  }
+}
+
+export async function waitFor(conditionFn, { timeoutMs = 10000, intervalMs = 25 } = {}) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const val = conditionFn();
+    if (val) return val;
+    await sleep(intervalMs);
+  }
+  throw new Error(`waitFor timed out after ${timeoutMs}ms`);
+}
+
+export function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}

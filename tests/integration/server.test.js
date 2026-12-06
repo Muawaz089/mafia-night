@@ -1,0 +1,265 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { createAppServer } from "../../server/index.js";
+import { BotClient, waitFor, sleep } from "../helpers/botClient.js";
+import { PHASES, CLIENT_EVENTS } from "../../shared/events.js";
+import { ROLE_IDS } from "../../server/engine/roles.js";
+
+let servers = [];
+
+async function start() {
+  const srv = createAppServer({ logger: { log() {}, error() {}, warn() {} } });
+  await new Promise((resolve) => srv.httpServer.listen(0, resolve));
+  const port = srv.httpServer.address().port;
+  servers.push(srv);
+  return { ...srv, port, url: `http://127.0.0.1:${port}` };
+}
+
+async function stopAll() {
+  for (const srv of servers.splice(0)) {
+    srv.rooms.stop();
+    await new Promise((resolve) => srv.io.close(() => resolve()));
+    await new Promise((resolve) => srv.httpServer.close(() => resolve()));
+  }
+}
+
+afterEach(async () => {
+  await stopAll();
+});
+
+function makeClients(url, n) {
+  return Array.from({ length: n }, (_, i) => new BotClient({ url, name: `P${i + 1}` }));
+}
+
+async function connectAll(clients) {
+  for (const c of clients) await c.connect();
+}
+
+async function closeAll(clients) {
+  for (const c of clients) {
+    try { await c.disconnect(); } catch {}
+  }
+}
+
+function collectAllViews(clients) {
+  return clients.flatMap((c) => c.views.map((v) => ({ client: c.name, playerId: c.playerId, view: v })));
+}
+
+function assertNoHiddenInfoLeaks(clients) {
+  const all = collectAllViews(clients);
+
+  // Map real roles by playerId from GAME_OVER view (ground truth)
+  const gameOver = all.find((x) => x.view.phase === PHASES.GAME_OVER);
+  expect(gameOver, "expected a game over view").toBeTruthy();
+  const truth = new Map(gameOver.view.players.map((p) => [p.id, p.roleId]));
+  const aliveAt = (view, id) => {
+    // determine alive status at that view from truth? not stored. Use view's players.
+    const p = view.players.find((pp) => pp.id === id);
+    return p ? p.alive : false;
+  };
+
+  for (const { client, playerId, view } of all) {
+    const me = view.players.find((p) => p.id === playerId) || view.me;
+    const myRole = view.me?.roleId ?? truth.get(playerId);
+
+    // 1. No other living player's role is revealed in player list (except self via me; others only when dead or game over)
+    for (const p of view.players) {
+      if (p.id === playerId) continue;
+      if (view.phase === PHASES.GAME_OVER) continue;
+      if (p.alive) {
+        expect(p.roleId, `${client} saw alive ${p.name}'s role during ${view.phase}`).toBeUndefined();
+      } else {
+        // dead players' roles are public (allowed)
+        expect(typeof p.roleId === "string" || p.roleId === undefined).toBe(true);
+        if (p.roleId) expect(p.roleId).toBe(truth.get(p.id));
+      }
+    }
+
+    // 2. Self role is always known to self once dealt; before start it's null.
+    if (view.phase === PHASES.LOBBY) {
+      expect(view.me?.roleId == null).toBe(true);
+    } else {
+      expect(view.me?.roleId).toBe(truth.get(playerId));
+    }
+
+    // 3. Night action secrecy
+    if (view.phase === PHASES.NIGHT_MAFIA) {
+      if (myRole === ROLE_IDS.MAFIA && view.me.alive) {
+        // mafia sees own and partner selection only
+        expect(view.night.canAct).toBe(true);
+        expect(view.night.role).toBe(ROLE_IDS.MAFIA);
+        // must not include doctor save
+        expect(view.night.mySave).toBeUndefined();
+      } else {
+        // non-mafia sees neutral payload
+        expect(view.night.canAct).toBe(false);
+        expect(view.night.mySelection).toBeUndefined();
+        expect(view.night.partner).toBeUndefined();
+        expect(view.night.mySave).toBeUndefined();
+        expect(view.night.role).toBeUndefined();
+      }
+    }
+
+    if (view.phase === PHASES.NIGHT_DOCTOR) {
+      if (myRole === ROLE_IDS.DOCTOR && view.me.alive) {
+        expect(view.night.canAct).toBe(true);
+        expect(view.night.role).toBe(ROLE_IDS.DOCTOR);
+        expect(view.night.mySelection).toBeUndefined();
+        expect(view.night.partner).toBeUndefined();
+      } else {
+        expect(view.night.canAct).toBe(false);
+        expect(view.night.mySelection).toBeUndefined();
+        expect(view.night.partner).toBeUndefined();
+        expect(view.night.mySave).toBeUndefined();
+        expect(view.night.role).toBeUndefined();
+      }
+    }
+
+    // 4. Votes: never reveal individual votes. Only totals on VOTE_RESULT.
+    if (view.phase === PHASES.VOTE) {
+      expect(view.vote?.totals).toBeUndefined();
+      expect(view.vote?.eliminatedId).toBeUndefined();
+      // no per-player vote fields
+      for (const p of view.players) {
+        expect(p.vote).toBeUndefined();
+        expect(p.hasVoted).toBeUndefined();
+      }
+    }
+    if (view.phase === PHASES.VOTE_RESULT) {
+      expect(view.vote?.totals).toBeTruthy();
+      // totals only; no individual mapping
+      expect(view.votes).toBeUndefined();
+      for (const p of view.players) {
+        expect(p.vote).toBeUndefined();
+      }
+    }
+
+    // 5. No raw night kill selections leaked to non-mafia outside game over
+    if (view.phase !== PHASES.GAME_OVER) {
+      expect(view.night?.kills).toBeUndefined();
+      expect(view.night?.save?.doctorId ? view.me?.roleId === ROLE_IDS.DOCTOR : true).toBe(true);
+    }
+  }
+}
+
+async function playToGameOver(clients, { creatorIndex = 0, edition = "simple" } = {}) {
+  const creator = clients[creatorIndex];
+  const createRes = await creator.createRoom({ edition, settings: { mafiaSecs: 2, doctorSecs: 2, discussionSecs: 1, voteSecs: 2 } });
+  expect(createRes.ok).toBe(true);
+  const code = createRes.code;
+
+  for (let i = 0; i < clients.length; i++) {
+    if (i === creatorIndex) continue;
+    const res = await clients[i].joinRoom(code);
+    expect(res.ok).toBe(true);
+  }
+
+  // creator starts
+  const startRes = await creator.startGame();
+  expect(startRes.ok).toBe(true);
+
+  // Wait for game over; bots auto-act on state updates. Also nudge discussion/dawn by skipping as creator when needed.
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    const done = clients.every((c) => c.latestView?.phase === PHASES.GAME_OVER);
+    if (done) return { code };
+    // nudge phases that may wait for timer
+    const v = creator.latestView;
+    if (v && (v.phase === PHASES.DISCUSSION || v.phase === PHASES.DAWN || v.phase === PHASES.VOTE_RESULT || v.phase === PHASES.ROLE_REVEAL)) {
+      await creator.skip().catch(() => {});
+    }
+    await sleep(50);
+  }
+  const phases = clients.map((c) => `${c.name}:${c.latestView?.phase}`).join(", ");
+  throw new Error(`Game did not finish in time: ${phases}`);
+}
+
+describe("M2 server integration", () => {
+  it("plays a full 6-player game to GAME_OVER (bot clients)", async () => {
+    const { url } = await start();
+    const clients = makeClients(url, 6);
+    await connectAll(clients);
+    try {
+      await playToGameOver(clients, { edition: "simple" });
+      for (const c of clients) {
+        expect(c.latestView.phase).toBe(PHASES.GAME_OVER);
+        expect(["TOWN", "MAFIA"]).toContain(c.latestView.winner);
+      }
+    } finally {
+      await closeAll(clients);
+    }
+  }, 40_000);
+
+  it("plays a full 15-player game to GAME_OVER (bot clients)", async () => {
+    const { url } = await start();
+    const clients = makeClients(url, 15);
+    await connectAll(clients);
+    try {
+      await playToGameOver(clients, { edition: "grandma" });
+      for (const c of clients) {
+        expect(c.latestView.phase).toBe(PHASES.GAME_OVER);
+        expect(["TOWN", "MAFIA"]).toContain(c.latestView.winner);
+        expect(c.latestView.players).toHaveLength(15);
+        // At game over all roles revealed
+        expect(c.latestView.players.every((p) => typeof p.roleId === "string")).toBe(true);
+      }
+    } finally {
+      await closeAll(clients);
+    }
+  }, 40_000);
+
+  it("never sends hidden information to any client (6-player)", async () => {
+    const { url } = await start();
+    const clients = makeClients(url, 6);
+    await connectAll(clients);
+    try {
+      await playToGameOver(clients, { edition: "simple" });
+      assertNoHiddenInfoLeaks(clients);
+    } finally {
+      await closeAll(clients);
+    }
+  }, 40_000);
+
+  it("never sends hidden information to any client (15-player, grandma)", async () => {
+    const { url } = await start();
+    const clients = makeClients(url, 15);
+    await connectAll(clients);
+    try {
+      await playToGameOver(clients, { edition: "grandma" });
+      assertNoHiddenInfoLeaks(clients);
+    } finally {
+      await closeAll(clients);
+    }
+  }, 40_000);
+
+  it("supports rejoin with token and restores player view", async () => {
+    const { url } = await start();
+    const clients = makeClients(url, 6);
+    await connectAll(clients);
+    try {
+      const createRes = await clients[0].createRoom({ edition: "simple", settings: { mafiaSecs: 2, doctorSecs: 2, discussionSecs: 1, voteSecs: 2 } });
+      for (let i = 1; i < clients.length; i++) await clients[i].joinRoom(createRes.code);
+      await clients[0].startGame();
+      await waitFor(() => clients[2].latestView?.phase === PHASES.NIGHT_MAFIA || clients[2].latestView?.phase === PHASES.NIGHT_DOCTOR || clients[2].latestView?.phase === PHASES.DAWN, { timeoutMs: 10000 });
+
+      const beforeId = clients[2].playerId;
+      const beforeToken = clients[2].rejoinToken;
+      const beforeCode = clients[2].code;
+      await clients[2].disconnect();
+      await sleep(100);
+
+      // reconnect same bot identity
+      clients[2].code = beforeCode;
+      clients[2].playerId = beforeId;
+      clients[2].rejoinToken = beforeToken;
+      await clients[2].connect();
+      const rejoinRes = await clients[2].rejoin();
+      expect(rejoinRes.ok).toBe(true);
+      expect(rejoinRes.view.me.id).toBe(beforeId);
+      expect(rejoinRes.view.me.roleId).toBeTruthy();
+      // should receive state updates again
+      await waitFor(() => clients[2].latestView && clients[2].latestView.me?.id === beforeId, { timeoutMs: 5000 });
+    } finally {
+      await closeAll(clients);
+    }
+  }, 40_000);
+});
