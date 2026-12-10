@@ -1,9 +1,18 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Badge, Banner, Button, Card, Input, Select } from "../components/ui.jsx";
+import { RulesCard } from "../components/GameRules.jsx";
+import StandingsCard from "../components/Standings.jsx";
+import Avatar from "../components/Avatar.jsx";
 import { QrCode } from "../components/QrCode.jsx";
 import { CLIENT_EVENTS } from "../../../shared/events.js";
 import { buildRoleCounts, defaultMafiaCount, mafiaCountBounds, resolveMafiaCount } from "../../../shared/rules.js";
-import { initAudio, isNarrationEnabled, playNarrationCue, setNarrationEnabled } from "../audio/narrator.js";
+import {
+  getNarrationSettings,
+  initAudio,
+  listNarrationVoices,
+  playNarrationCue,
+  setNarrationSettings,
+} from "../audio/narrator.js";
 
 const ROLE_OPTIONS_SIMPLE = ["mafia", "doctor", "civilian"];
 const ROLE_OPTIONS_GRANDMA = ["mafia", "doctor", "grandma", "civilian"];
@@ -38,7 +47,10 @@ export default function LobbyScreen({ view, api }) {
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [assignments, setAssignments] = useState({});
-  const [narrationOn, setNarrationOn] = useState(() => isNarrationEnabled());
+  const [narration, setNarrationState] = useState(() => getNarrationSettings());
+  const [voices, setVoices] = useState(() => listNarrationVoices());
+  const [editingNameId, setEditingNameId] = useState(null);
+  const [editingNameValue, setEditingNameValue] = useState("");
   const [testingVoice, setTestingVoice] = useState(false);
 
   const settings = view?.settings || {};
@@ -47,7 +59,11 @@ export default function LobbyScreen({ view, api }) {
     mafiaSecs: String(settings.mafiaSecs ?? 45),
     doctorSecs: String(settings.doctorSecs ?? 30),
     discussionSecs: String(settings.discussionSecs ?? 120),
-    voteSecs: String(settings.voteSecs ?? 45),
+    voteSecs: String(settings.voteSecs ?? 60),
+  });
+  const [options, setOptions] = useState({
+    revealOnElimination: settings.revealOnElimination !== false,
+    botSpeed: settings.botSpeed || "normal",
   });
 
   useEffect(() => {
@@ -55,10 +71,22 @@ export default function LobbyScreen({ view, api }) {
       mafiaSecs: String(settings.mafiaSecs ?? 45),
       doctorSecs: String(settings.doctorSecs ?? 30),
       discussionSecs: String(settings.discussionSecs ?? 120),
-      voteSecs: String(settings.voteSecs ?? 45),
+      voteSecs: String(settings.voteSecs ?? 60),
     });
     setMafiaCount(mafiaSettingValue(settings.mafiaCount));
-  }, [settings.mafiaSecs, settings.doctorSecs, settings.discussionSecs, settings.voteSecs, settings.mafiaCount]);
+    setOptions({
+      revealOnElimination: settings.revealOnElimination !== false,
+      botSpeed: settings.botSpeed || "normal",
+    });
+  }, [settings.mafiaSecs, settings.doctorSecs, settings.discussionSecs, settings.voteSecs, settings.revealOnElimination, settings.botSpeed, settings.mafiaCount]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    const refresh = () => setVoices(listNarrationVoices());
+    refresh();
+    window.speechSynthesis.addEventListener?.("voiceschanged", refresh);
+    return () => window.speechSynthesis.removeEventListener?.("voiceschanged", refresh);
+  }, []);
 
   const meId = view?.me?.id;
   const isCreator = view?.creatorId === meId;
@@ -80,6 +108,16 @@ export default function LobbyScreen({ view, api }) {
     typeof window !== "undefined" &&
     (!isLocalHostname(window.location.hostname) ||
       (meta.lanIps || []).some((ip) => !isLocalHostname(ip)));
+  const displayUrl = useMemo(
+    () => `${joinUrl.split("?")[0]}/?display=${encodeURIComponent(view.code)}`,
+    [joinUrl, view.code]
+  );
+  const me = players.find((p) => p.id === meId);
+  const isReady = !!me?.ready;
+  const humanCount = players.filter((p) => !p.isBot).length;
+  const readyCount = players.filter((p) => p.ready && !p.isBot).length;
+  const allReadyNow = players.length > 0 && players.every((p) => p.isBot || p.ready);
+  const botCount = players.filter((p) => p.isBot).length;
 
   const selectedMafiaCount = mafiaCount === "auto" ? 0 : Number(mafiaCount);
   const defaults = useMemo(
@@ -114,10 +152,17 @@ export default function LobbyScreen({ view, api }) {
     };
     const res = await api(CLIENT_EVENTS.ROOM_SETTINGS, {
       timers: payload,
+      settings: options,
       mafiaCount: mafiaCount === "auto" ? 0 : Number(mafiaCount),
     });
     if (!res?.ok) setMsg(res?.error?.message || "Could not save settings.");
     else setMsg("Room settings updated.");
+    setBusy("");
+  }
+  async function toggleReady() {
+    setBusy("ready"); setMsg("");
+    const res = await api(CLIENT_EVENTS.ROOM_READY, { ready: !isReady });
+    if (!res?.ok) setMsg(res?.error?.message || "Could not update ready status.");
     setBusy("");
   }
   async function start() {
@@ -151,18 +196,20 @@ export default function LobbyScreen({ view, api }) {
     try { await navigator.clipboard.writeText(joinUrl); setMsg("Invite link copied."); }
     catch { setMsg(joinUrl); }
   }
+  async function copyDisplayLink() {
+    try { await navigator.clipboard.writeText(displayUrl); setMsg("Display link copied."); }
+    catch { setMsg(displayUrl); }
+  }
+  function updateNarration(patch) {
+    setNarrationState(setNarrationSettings(patch));
+  }
   function toggleNarration() {
-    const next = !narrationOn;
-    if (next) initAudio();
-    setNarrationEnabled(next);
-    setNarrationOn(next);
+    if (!narration.enabled) initAudio();
+    updateNarration({ enabled: !narration.enabled });
   }
   async function testNarration() {
     initAudio();
-    if (!narrationOn) {
-      setNarrationEnabled(true);
-      setNarrationOn(true);
-    }
+    if (!narration.enabled) updateNarration({ enabled: true });
     setTestingVoice(true);
     setMsg("Testing voice...");
     const result = await playNarrationCue("dawn");
@@ -179,19 +226,19 @@ export default function LobbyScreen({ view, api }) {
   }
   async function addBot() {
     setBusy("bot"); setMsg("");
-    const res = await api("dev:addBot", {});
+    const res = await api(CLIENT_EVENTS.HOST_ADD_BOT, {});
     if (!res?.ok) setMsg(res?.error?.message || "Could not add bot.");
     setBusy("");
   }
   async function removeBot() {
     setBusy("bot"); setMsg("");
-    const res = await api("dev:removeBot", {});
+    const res = await api(CLIENT_EVENTS.HOST_REMOVE_BOT, {});
     if (!res?.ok) setMsg(res?.error?.message || "Could not remove bot.");
     setBusy("");
   }
   async function fillBots() {
     setBusy("bot"); setMsg("");
-    const res = await api("dev:fillBots", { count: minPlayers });
+    const res = await api(CLIENT_EVENTS.HOST_FILL_BOTS, { count: minPlayers });
     if (!res?.ok) setMsg(res?.error?.message || "Could not add bots.");
     setBusy("");
   }
@@ -210,6 +257,22 @@ export default function LobbyScreen({ view, api }) {
     setBusy("");
   }
 
+  function beginRename(p) {
+    setEditingNameId(p.id);
+    setEditingNameValue(p.name || "");
+    setMsg("");
+  }
+
+  async function saveRename(playerId) {
+    const name = editingNameValue.trim();
+    if (!name) { setMsg("Name cannot be empty."); return; }
+    setBusy(`rename:${playerId}`); setMsg("");
+    const res = await api("dev:renamePlayer", { playerId, name });
+    if (!res?.ok) setMsg(res?.error?.message || "Could not rename player.");
+    else setEditingNameId(null);
+    setBusy("");
+  }
+
   return (
     <div className="grid flex-1 gap-6 lg:grid-cols-[1fr_0.9fr]">
       <Card className="p-6 sm:p-8">
@@ -223,9 +286,35 @@ export default function LobbyScreen({ view, api }) {
         </div>
 
         <div className="mt-6 grid gap-3 sm:grid-cols-3">
-          <Stat label="Players" value={`${players.length} / ${maxPlayers}`} />
+          <Stat label="Players" value={`${players.length} / ${maxPlayers}${botCount ? ` · ${botCount} bots` : ""}`} />
           <Stat label="Edition" value={view.edition === "grandma" ? "Grandma" : "Simple"} />
-          <Stat label="Status" value={canStart ? "Ready to start" : `Need ${minPlayers} players`} />
+          <Stat label="Status" value={players.length < minPlayers ? `Need ${minPlayers} players` : `${readyCount}/${humanCount} ready`} />
+        </div>
+
+        <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-950/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <span className={`flex h-10 w-10 items-center justify-center rounded-full text-lg ${isReady ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40" : "bg-slate-800 text-slate-300"}`}>
+              {isReady ? "✓" : "○"}
+            </span>
+            <div>
+              <div className="text-sm font-semibold text-slate-100">
+                {isReady ? "You're ready" : "Mark yourself ready"}
+              </div>
+              <div className="text-xs text-slate-400">
+                {allReadyNow
+                  ? "Everyone is ready."
+                  : `Waiting on ${players.filter((p) => !p.isBot && !p.ready).map((p) => p.name).join(", ") || "players"}.`}
+              </div>
+            </div>
+          </div>
+          <Button
+            variant={isReady ? "secondary" : "primary"}
+            onClick={toggleReady}
+            disabled={busy === "ready"}
+            className="w-full min-h-[48px] sm:w-auto"
+          >
+            {busy === "ready" ? "Saving..." : isReady ? "Not ready" : "I'm ready"}
+          </Button>
         </div>
 
         <div className="mt-6 flex flex-col items-center gap-4 rounded-2xl border border-slate-800 bg-slate-950/40 p-4 sm:flex-row">
@@ -237,12 +326,26 @@ export default function LobbyScreen({ view, api }) {
               <Button variant="secondary" onClick={copyLink} className="min-h-[40px] px-3 py-1.5 text-xs">
                 Copy invite link
               </Button>
+              <a
+                href={displayUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
+              >
+                Open public display
+              </a>
+              <Button variant="ghost" onClick={copyDisplayLink} className="min-h-[40px] px-3 py-1.5 text-xs">
+                Copy display link
+              </Button>
             </div>
             {!hasLanAddress && (
               <p className="mt-2 text-xs text-amber-300">
                 No LAN address detected. Connect this laptop to Wi-Fi, or set LAN_HOST to your network IP before starting the server.
               </p>
             )}
+            <p className="mt-2 text-xs text-slate-500">
+              The public display shows the room code, phases, timers and public events only — never secret roles or dead chat.
+            </p>
           </div>
         </div>
 
@@ -252,7 +355,7 @@ export default function LobbyScreen({ view, api }) {
               <div className="text-sm font-semibold text-slate-200">Room settings</div>
               <div className="flex items-center gap-2">
                 <Button variant="ghost" onClick={toggleNarration} className="min-h-[36px] px-2.5 py-1 text-xs">
-                  {narrationOn ? "🔊 Narration on" : "🔇 Muted"}
+                  {narration.enabled ? "🔊 Narration on" : "🔇 Muted"}
                 </Button>
                 <Button variant="secondary" onClick={testNarration} disabled={testingVoice} className="min-h-[36px] px-2.5 py-1 text-xs">
                   {testingVoice ? "Testing..." : "Test voice"}
@@ -260,6 +363,62 @@ export default function LobbyScreen({ view, api }) {
               </div>
             </div>
             <p className="text-xs text-slate-400">Narration plays from the host device. Test the voice before starting if you’re hosting from a phone.</p>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+              <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                Narration on this device
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                The room creator's device plays the voice. Recorded clips are used when available; otherwise this device's text-to-speech speaks.
+              </p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <div className="mb-1 flex items-center justify-between text-xs text-slate-400">
+                    <span>Volume</span>
+                    <span>{Math.round(narration.volume * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={narration.volume}
+                    onChange={(e) => updateNarration({ volume: Number(e.target.value) })}
+                    className="w-full accent-indigo-400"
+                    aria-label="Narration volume"
+                  />
+                </label>
+                <label className="block">
+                  <div className="mb-1 flex items-center justify-between text-xs text-slate-400">
+                    <span>Speaking rate</span>
+                    <span>{narration.rate.toFixed(2)}×</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0.5"
+                    max="1.5"
+                    step="0.05"
+                    value={narration.rate}
+                    onChange={(e) => updateNarration({ rate: Number(e.target.value) })}
+                    className="w-full accent-indigo-400"
+                    aria-label="Narration speaking rate"
+                  />
+                </label>
+              </div>
+              <Select
+                label="Voice"
+                value={narration.voiceName}
+                onChange={(e) => updateNarration({ voiceName: e.target.value })}
+                className="mt-3"
+              >
+                <option value="">Device default</option>
+                {voices.map((v) => (
+                  <option key={v.name} value={v.name}>
+                    {v.name} ({v.lang})
+                  </option>
+                ))}
+              </Select>
+            </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <Select label="Edition" value={view.edition} onChange={(e) => updateEdition(e.target.value)} disabled={busy === "settings"}>
@@ -319,42 +478,67 @@ export default function LobbyScreen({ view, api }) {
                   onChange={(e) => setTimers((t) => ({ ...t, voteSecs: e.target.value }))}
                 />
               </div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <Select
+                  label="Eliminated roles"
+                  value={options.revealOnElimination ? "reveal" : "hidden"}
+                  onChange={(e) => setOptions((o) => ({ ...o, revealOnElimination: e.target.value === "reveal" }))}
+                >
+                  <option value="reveal">Reveal on elimination</option>
+                  <option value="hidden">Keep secret until game over</option>
+                </Select>
+                <Select
+                  label="Bot speed"
+                  value={options.botSpeed}
+                  onChange={(e) => setOptions((o) => ({ ...o, botSpeed: e.target.value }))}
+                >
+                  <option value="slow">Slow</option>
+                  <option value="normal">Normal</option>
+                  <option value="fast">Fast</option>
+                </Select>
+              </div>
               <Button variant="secondary" onClick={saveTimers} disabled={busy !== ""} className="mt-3 min-h-[40px] px-3 py-1.5 text-xs">
-                {busy === "timers" ? "Saving..." : "Save settings"}
+                {busy === "timers" ? "Saving..." : "Save timers & options"}
               </Button>
             </div>
 
-            <Button className="w-full" onClick={start} disabled={!canStart || busy === "start"}>
+            <Button className="w-full" onClick={start} disabled={!canStart || !allReadyNow || busy === "start"}>
               {busy === "start" ? "Starting..." : "Start game"}
             </Button>
-            {!canStart && <p className="text-sm text-slate-400">You need at least {minPlayers} players to start (max {maxPlayers}).</p>}
+            {!canStart && <p className="text-sm text-slate-400">You need at least {minPlayers} players to start (max {maxPlayers}). Add bots to fill the room.</p>}
+            {canStart && !allReadyNow && (
+              <p className="text-sm text-slate-400">
+                Waiting for {players.filter((p) => !p.isBot && !p.ready).map((p) => p.name).join(", ") || "players"} to press Ready. Bots are always ready.
+              </p>
+            )}
           </div>
         ) : (
           <div className="mt-6 space-y-3">
-            <Banner tone="info">Waiting for the room creator to start the game.</Banner>
-            <div className="grid grid-cols-2 gap-2 text-xs text-slate-400 sm:grid-cols-5">
-              <Stat label="Mafia count" value={`${effectiveMafia}`} />
-              <Stat label="Mafia phase" value={`${settings.mafiaSecs ?? 45}s`} />
+            <Banner tone="info">
+              Press Ready when you are set. The room creator can start once everyone is ready.
+            </Banner>
+            <div className="grid grid-cols-2 gap-2 text-xs text-slate-400 sm:grid-cols-4">
+              <Stat label="Mafia" value={`${settings.mafiaSecs ?? 45}s`} />
               <Stat label="Doctor" value={`${settings.doctorSecs ?? 30}s`} />
               <Stat label="Discussion" value={`${settings.discussionSecs ?? 120}s`} />
-              <Stat label="Vote" value={`${settings.voteSecs ?? 45}s`} />
+              <Stat label="Vote" value={`${settings.voteSecs ?? 60}s`} />
             </div>
           </div>
         )}
 
         {isCreator && meta.botsEnabled && (
-          <div className="mt-6 space-y-4 rounded-2xl border border-amber-800/60 bg-amber-950/20 p-4">
+          <div className="mt-6 space-y-3 rounded-2xl border border-slate-800 bg-slate-950/40 p-4">
             <div className="flex items-center justify-between gap-3">
-              <div className="text-sm font-semibold text-amber-200">Practice bots</div>
-              <Badge tone="amber">{meta.devMode ? "DEV" : "BOT"}</Badge>
+              <div className="text-sm font-semibold text-slate-200">Bots</div>
+              <Badge tone="indigo">{botCount} in room</Badge>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Button variant="secondary" onClick={addBot} disabled={busy !== ""} className="w-full sm:w-auto">Add bot</Button>
-              <Button variant="secondary" onClick={removeBot} disabled={busy !== ""} className="w-full sm:w-auto">Remove bot</Button>
-              <Button variant="secondary" onClick={fillBots} disabled={busy !== ""} className="w-full sm:w-auto">Fill to {minPlayers}</Button>
+              <Button variant="secondary" onClick={addBot} disabled={busy !== "" || players.length >= maxPlayers} className="w-full sm:w-auto">Add bot</Button>
+              <Button variant="secondary" onClick={removeBot} disabled={busy !== "" || botCount === 0} className="w-full sm:w-auto">Remove bot</Button>
+              <Button variant="secondary" onClick={fillBots} disabled={busy !== "" || players.length >= minPlayers} className="w-full sm:w-auto">Fill to {minPlayers}</Button>
             </div>
-            <p className="text-xs text-amber-200/80">
-              Bots follow the same rules and make random legal moves. Fill both teams to play solo or with a small group.
+            <p className="text-xs text-slate-500">
+              Bots auto-ready and play from public information. Great for testing or filling a small group.
             </p>
           </div>
         )}
@@ -363,6 +547,10 @@ export default function LobbyScreen({ view, api }) {
       </Card>
 
       <div className="space-y-6">
+        <StandingsCard standings={view.standings} title="Series so far" compact />
+
+        <RulesCard edition={view.edition} playerCount={players.length} mafiaCount={settings.mafiaCount} />
+
         <Card className="p-6 sm:p-8">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-lg font-bold text-white">Players</h3>
@@ -371,21 +559,51 @@ export default function LobbyScreen({ view, api }) {
           <ul className="mt-4 space-y-2">
             {players.map((p) => (
               <li key={p.id} className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-800 text-sm font-bold text-slate-200">
-                    {p.name.slice(0, 1).toUpperCase()}
-                  </div>
-                  <div>
-                    <div className="font-medium text-slate-100">
-                      {p.name}
-                      {p.id === meId && <span className="text-slate-400"> (you)</span>}
-                      {p.isBot && <span className="text-amber-400"> (bot)</span>}
+                <div className="flex min-w-0 items-center gap-3">
+                  <Avatar player={p} size="md" />
+                  <div className="min-w-0">
+                    {isCreator && meta.devMode && editingNameId === p.id ? (
+                      <div className="flex items-center gap-2">
+                        <input
+                          className="w-full max-w-[180px] rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-slate-100"
+                          value={editingNameValue}
+                          onChange={(e) => setEditingNameValue(e.target.value)}
+                          maxLength={24}
+                        />
+                        <Button variant="secondary" className="min-h-[32px] px-2 py-1 text-xs" onClick={() => saveRename(p.id)} disabled={busy !== ""}>Save</Button>
+                        <Button variant="ghost" className="min-h-[32px] px-2 py-1 text-xs" onClick={() => setEditingNameId(null)} disabled={busy !== ""}>Cancel</Button>
+                      </div>
+                    ) : (
+                      <div className="font-medium text-slate-100">
+                        <span className="truncate">{p.name}</span>
+                        {p.id === meId && <span className="text-slate-400"> (you)</span>}
+                        {p.isBot && <span className="text-amber-400"> (bot)</span>}
+                      </div>
+                    )}
+                    <div className="text-xs text-slate-500">
+                      {p.connected ? "Connected" : "Disconnected"}
+                      {!p.isBot && (p.ready ? " · Ready" : " · Not ready")}
                     </div>
                     <div className="text-xs text-slate-500">{p.isBot ? "Bot player" : p.connected ? "Connected" : "Disconnected"}</div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
+                  {p.isBot ? (
+                    <Badge tone="indigo">Ready</Badge>
+                  ) : (
+                    <Badge tone={p.ready ? "green" : "slate"}>{p.ready ? "Ready" : "Not ready"}</Badge>
+                  )}
                   {p.id === view.creatorId && <Badge tone="amber">Creator</Badge>}
+                  {isCreator && meta.devMode && editingNameId !== p.id && (
+                    <Button
+                      variant="ghost"
+                      className="min-h-[36px] px-2.5 py-1 text-xs"
+                      onClick={() => beginRename(p)}
+                      disabled={busy !== ""}
+                    >
+                      Rename
+                    </Button>
+                  )}
                   {isCreator && p.id !== meId && (
                     <Button
                       variant="ghost"

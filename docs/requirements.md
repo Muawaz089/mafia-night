@@ -25,7 +25,7 @@ Non-goals for version 1
 
 - Players: classmates, 6 to 30 per game, usually in one room, talking face to face.
 - Room creator: creates the room, picks the edition, Mafia count and timers, then starts the game. Also plays. Has admin controls (pause, skip, kick) but no secret knowledge.
-- Eliminated players: watch the public game until it ends.
+- Eliminated players: watch the public game until it ends and can use dead chat.
 ## 4. Game rules specification
 
 ### 4.1 Roles
@@ -95,7 +95,14 @@ Checked after dawn and after every vote.
 - Parity (equal living Mafia and non-Mafia) does not end the game. Play continues until one side is completely eliminated, so the Town still gets a chance to vote out a Mafia and the Mafia must finish the town.
 ### 4.8 Eliminated players
 
-They cannot act or vote. They see public information only. The role of an eliminated or removed player is public.
+They cannot act or vote. They see public game information and dead chat. Eliminated roles are public by default, with a host setting to keep role cards hidden until game over.
+
+### Room features
+
+Human players ready up in the lobby before each game. Living players can use
+day chat and eliminated players can use dead chat. The public display shows
+public game state without audio or dead chat. Standings track results across
+games in a room, and the server can restore the latest room snapshot.
 
 ## 5. Functional requirements
 
@@ -110,7 +117,7 @@ They cannot act or vote. They see public information only. The role of an elimin
 | FR-07 | Role reveal uses hold-to-reveal to prevent shoulder surfing | Should |
 | FR-08 | Mafia and Doctor night actions work as in section 4.3 | Must |
 | FR-09 | Each Mafia sees the partner's live selection and lock state | Must |
-| FR-10 | Narration cues play from one shared device (the room creator's), not from every phone | Must |
+| FR-10 | The host device plays all cues. Joined devices may opt into public announcements | Must |
 | FR-11 | Night resolution follows section 4.4 | Must |
 | FR-12 | Dawn announcements follow section 4.5 and name the players involved | Must |
 | FR-13 | Discussion timer with room-creator extend or skip | Should |

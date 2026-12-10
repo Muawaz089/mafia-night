@@ -1,9 +1,27 @@
 import React, { useMemo, useState } from "react";
 import { Badge, Banner, Button, Card } from "../components/ui.jsx";
+import StandingsCard from "../components/Standings.jsx";
+import Avatar from "../components/Avatar.jsx";
+import Confetti from "../components/Confetti.jsx";
 import { CLIENT_EVENTS, EVENT_TYPES, PHASES } from "../../../shared/events.js";
 import { OutcomeScene } from "../components/OutcomeScene.jsx";
 import { NightOutcomes } from "../components/PublicResults.jsx";
 import { VoteTally } from "../components/VoteTally.jsx";
+
+function recapText(view) {
+  const winner = view?.winner === "TOWN" ? "Town wins" : "Mafia wins";
+  const rounds = view?.round || 1;
+  const players = view?.players || [];
+  const mafia = players.filter((p) => p.roleId === "mafia").map((p) => p.name).join(", ") || "unknown";
+  const survivors = players.filter((p) => p.alive).map((p) => p.name).join(", ") || "none";
+  const home = typeof window !== "undefined" ? window.location.origin : "";
+  return [
+    `Mafia Night — ${winner} in ${rounds} round${rounds === 1 ? "" : "s"}!`,
+    `Mafia: ${mafia}`,
+    `Survivors: ${survivors}`,
+    `Room ${view?.code || ""} · ${home}`,
+  ].join("\n");
+}
 
 function nameOf(view, id) {
   return view?.players?.find((p) => p.id === id)?.name || "Unknown";
@@ -84,8 +102,23 @@ export default function GameOverScreen({ view, api }) {
     setBusy(false);
   }
 
+  async function shareRecap() {
+    const text = recapText(view);
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Mafia Night", text });
+        return;
+      }
+      await navigator.clipboard.writeText(text);
+      setMsg("Recap copied to clipboard.");
+    } catch (err) {
+      if (err?.name !== "AbortError") setMsg("Could not share the recap.");
+    }
+  }
+
   return (
     <div className="flex-1 space-y-6 py-2">
+      <Confetti active />
       <Card className={`p-6 sm:p-8 ${townWon ? "border-emerald-800/60 bg-emerald-950/20" : "border-rose-800/60 bg-rose-950/20"}`}>
         <p className="game-kicker">Game over</p>
         <div className="mt-4 space-y-3">
@@ -102,6 +135,7 @@ export default function GameOverScreen({ view, api }) {
             {busy ? "Returning to lobby..." : "Play again (same room)"}
           </Button>
         )}
+        <Button variant="secondary" className="mt-4 sm:ml-2" onClick={shareRecap}>Share recap</Button>
         {!isCreator && (
           <Banner tone="info" className="mt-5">
             Waiting for the room creator to start another round in this room.
@@ -110,15 +144,20 @@ export default function GameOverScreen({ view, api }) {
         {msg && <Banner tone="error" className="mt-4">{msg}</Banner>}
       </Card>
 
+      <StandingsCard standings={view?.standings} title="Standings across rounds" />
+
       <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
         <Card className="p-6 sm:p-8">
           <h3 className="text-lg font-bold text-white">Roles revealed</h3>
           <div className="mt-4 space-y-2">
             {players.map((p) => (
               <div key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">
-                <div>
-                  <div className="font-medium text-slate-100">{p.name}{p.id === view?.me?.id ? <span className="text-slate-400"> (you)</span> : ""}</div>
-                  <div className="text-xs text-slate-500">{p.alive ? "Survived" : "Eliminated"}</div>
+                <div className="flex min-w-0 items-center gap-2">
+                  <Avatar player={p} size="sm" />
+                  <div className="min-w-0">
+                    <div className="truncate font-medium text-slate-100">{p.name}{p.id === view?.me?.id ? <span className="text-slate-400"> (you)</span> : ""}</div>
+                    <div className="text-xs text-slate-500">{p.alive ? "Survived" : "Eliminated"}</div>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge tone={roleTone(p.roleId)}>{p.roleId}</Badge>

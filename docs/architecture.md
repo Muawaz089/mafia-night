@@ -19,7 +19,7 @@ Requirements Document.
 3. Hidden information is never sent. Each player receives a personalised view of the
    game, so there is nothing secret to find in the browser.
 4. Roles are data. Adding a role means adding a definition, not rewriting the game.
-5. Simple first. One process, in-memory state, no database.
+5. One process with in-memory rooms and optional JSON snapshots.
 
 ## 2. Technology decisions
 
@@ -29,7 +29,7 @@ Requirements Document.
 | Real-time | Socket.IO | Raw WebSocket, Colyseus, Firebase or Supabase Realtime | Rooms, automatic reconnection and acknowledgements are built in. Colyseus is a full game framework but more to learn. Firebase-style setups put logic on clients, which cannot keep roles secret |
 | Front end | React + Vite + Tailwind CSS | Plain HTML and JS, Svelte, Unity or Godot | The screen is a function of the game phase, which React models well. Tailwind speeds up mobile layout. Game engines are overkill for a social card game |
 | Language | JavaScript first, TypeScript optional | TypeScript from day one | Shared types for state and events catch bugs early, so adopt TypeScript once comfortable |
-| State | In-memory Map of rooms | Redis, SQLite | Games last minutes. Add Redis only for several servers or surviving restarts |
+| State | In-memory rooms with JSON snapshots | Redis, SQLite | A single process owns active games and can restore the latest snapshot |
 | Narration | Pre-recorded clips, server speech for names, browser text-to-speech as fallback | Cloud text-to-speech | Clips sound better and work offline; the server speech proxy fills in player names on devices with no system voices |
 | Testing | Vitest or Jest plus Socket.IO bot clients | Manual testing only | Bots play thousands of games to find crashes and measure balance |
 | Hosting | Laptop on the local network first, cloud later | Cloud from the start | Free and fast. Cloud hosts such as Render, Railway or Fly.io can follow (check current free-tier terms) |
@@ -51,7 +51,7 @@ Requirements Document.
    |   Game engine (pure rules)           |
    |   View projector (per-player state)  |
    +--------------------------------------+
-        In-memory rooms (Redis later, if needed)
+        In-memory rooms with JSON snapshots
 ```
 
 The shared device is optional. It is a laptop or TV showing public events and playing the
@@ -218,12 +218,17 @@ A disconnected player's night action follows the normal timer rules, so nobody c
 stall the game.
 Empty or idle rooms are deleted after about 30 minutes.
 
+The lobby has a ready check for humans, with bots automatically ready. A separate
+read-only public display shows public state. Chat channels are decided on the
+server; living players and public displays do not receive dead chat.
+Room standings and ready state are included in the server snapshot.
+
 ## 10. Narration and audio
 
 Cues: night_start, mafia_wake, mafia_sleep, doctor_wake, doctor_sleep, dawn.
 The shared device or room creator's phone plays the complete narration. Other
 players can opt in to public dawn and voting announcements. Role instructions
-play on the shared device.
+play on the shared device. The server starts a phase timer after the host acknowledges its narration cues or the fallback timer expires.
 Browsers block autoplay until a tap, so the Start button doubles as the audio unlock.
 If the Doctor is dead, their cues are skipped. This leaks nothing because dead roles
 are public.

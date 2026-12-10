@@ -1,5 +1,17 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Card, Input, Select } from "../components/ui.jsx";
+import { AVATARS, defaultAvatar, sanitizeAvatar } from "../../../shared/profile.js";
+
+const PROFILE_KEY = "mafia-night.profile";
+
+function initialAvatar() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(PROFILE_KEY) || "{}");
+    const saved = sanitizeAvatar(stored?.avatar);
+    if (saved) return saved;
+  } catch {}
+  return defaultAvatar(String(Math.random()));
+}
 
 const RULES = [
   ["Keep roles secret", "Read your own role and keep your screen private. Follow the host’s cues at night."],
@@ -19,7 +31,17 @@ export default function HomeScreen({ onCreate, onJoin, busy }) {
   const [edition, setEdition] = useState("simple");
   const [mode, setMode] = useState("join");
   const [agreed, setAgreed] = useState(false);
+  const [avatar, setAvatar] = useState(initialAvatar);
   const nameRef = useRef(null);
+
+  function chooseAvatar(next) {
+    setAvatar(next);
+    try {
+      localStorage.setItem(PROFILE_KEY, JSON.stringify({ avatar: next }));
+    } catch {}
+  }
+
+  const profile = { avatar };
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has("code")) nameRef.current?.focus({ preventScroll: true });
@@ -31,8 +53,8 @@ export default function HomeScreen({ onCreate, onJoin, busy }) {
   function submit(event) {
     event.preventDefault();
     if (!canSubmit) return;
-    if (joining) onJoin({ name: name.trim(), code });
-    else onCreate({ name: name.trim(), edition });
+    if (joining) onJoin({ name: name.trim(), code, profile });
+    else onCreate({ name: name.trim(), edition, profile });
   }
 
   return (
@@ -64,6 +86,16 @@ export default function HomeScreen({ onCreate, onJoin, busy }) {
               <option value="grandma">Grandma · Adds the Grandma role</option>
             </Select>
           )}
+          <fieldset className="flex flex-wrap gap-2">
+            <legend className="mb-1.5 text-sm font-medium text-slate-300">Avatar</legend>
+            {AVATARS.map((emoji) => (
+              <button key={emoji} type="button" onClick={() => chooseAvatar(emoji)}
+                aria-label={`Avatar ${emoji}`} aria-pressed={avatar === emoji}
+                className={`rounded-lg border px-2 py-1 text-lg ${avatar === emoji ? "border-rose-400 bg-rose-950" : "border-slate-700"}`}>
+                {emoji}
+              </button>
+            ))}
+          </fieldset>
           <div className="rules-consent">
             <input id="agree-rules" type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
             <div>

@@ -1,11 +1,12 @@
 import React from "react";
+import ChatPanel from "../components/ChatPanel.jsx";
 import { Badge, Card } from "../components/ui.jsx";
 import { Timer } from "../components/Timer.jsx";
 import { OutcomeScene } from "../components/OutcomeScene.jsx";
 import { PublicRoster, playerName } from "../components/PublicResults.jsx";
 import { VoteTally } from "../components/VoteTally.jsx";
 
-export default function VoteResultScreen({ view }) {
+export default function VoteResultScreen({ view, api }) {
   const eliminatedId = view.vote?.eliminatedId;
   return (
     <div className="result-layout">
@@ -25,7 +26,10 @@ export default function VoteResultScreen({ view }) {
         )}
         <VoteTally players={view.players} totals={view.vote?.totals} eliminatedId={eliminatedId} />
       </Card>
-      <PublicRoster view={view} />
+      <div className="space-y-4">
+        <PublicRoster view={view} />
+        {!view.me?.alive && <ChatPanel view={view} api={api} sendChannel="spectator" />}
+      </div>
     </div>
   );
 }

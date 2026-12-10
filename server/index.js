@@ -10,7 +10,7 @@ import { ACTIONS } from "./engine/game.js";
 import { getLanIps } from "./config/network.js";
 import { createTtsService, normalizeText } from "./tts.js";
 
-export function createAppServer({ logger = console } = {}) {
+export function createAppServer({ logger = console, persist, storeFile } = {}) {
   const app = express();
   const tts = createTtsService({ logger });
   app.get("/health", (_req, res) => {
@@ -72,7 +72,7 @@ export function createAppServer({ logger = console } = {}) {
     cors: { origin: "*" },
   });
 
-  const rooms = new RoomManager({ io, logger });
+  const rooms = new RoomManager({ io, logger, persist, storeFile });
 
   io.on("connection", (socket) => {
     socket.on(CLIENT_EVENTS.ROOM_CREATE, (payload, ack) => rooms.createRoom(socket, payload, ack));
@@ -80,6 +80,9 @@ export function createAppServer({ logger = console } = {}) {
     socket.on(CLIENT_EVENTS.ROOM_REJOIN, (payload, ack) => rooms.rejoinRoom(socket, payload, ack));
     socket.on(CLIENT_EVENTS.ROOM_LEAVE, (payload, ack) => rooms.leaveRoom(socket, payload, ack));
     socket.on(CLIENT_EVENTS.ROOM_SETTINGS, (payload, ack) => rooms.setSettings(socket, payload, ack));
+    socket.on(CLIENT_EVENTS.ROOM_READY, (payload, ack) => rooms.setReady(socket, payload, ack));
+    socket.on(CLIENT_EVENTS.ROOM_WATCH, (payload, ack) => rooms.watchRoom(socket, payload, ack));
+    socket.on(CLIENT_EVENTS.PLAYER_PROFILE, (payload, ack) => rooms.updateProfile(socket, payload, ack));
     socket.on(CLIENT_EVENTS.GAME_START, (payload, ack) => rooms.startGame(socket, payload, ack));
 
     socket.on(CLIENT_EVENTS.NIGHT_SELECT, (payload, ack) =>
@@ -97,6 +100,7 @@ export function createAppServer({ logger = console } = {}) {
     socket.on(CLIENT_EVENTS.VOTE_CAST, (payload, ack) =>
       rooms.submitAction(socket, ACTIONS.VOTE_CAST, payload, ack)
     );
+    socket.on(CLIENT_EVENTS.CHAT_SEND, (payload, ack) => rooms.sendChat(socket, payload, ack));
 
     // Allow clients to confirm role reveal (not in protocol table, but engine supports it;
     // server also auto-advances by timer).
@@ -110,12 +114,22 @@ export function createAppServer({ logger = console } = {}) {
     socket.on(CLIENT_EVENTS.HOST_RESTART, (payload, ack) => rooms.hostRestart(socket, payload, ack));
     socket.on(CLIENT_EVENTS.HOST_EXTEND, (payload, ack) => rooms.hostExtend(socket, payload, ack));
 
-    // Practice bots (available unless BOTS=0). Manual role tools are dev-only.
+    // The room creator's device reports each narration cue as finished so the
+    // server can unlock night actions exactly when the voice stops.
+    socket.on(CLIENT_EVENTS.NARRATOR_DONE, (payload, ack) => rooms.narratorDone(socket, payload, ack));
+
+    // Bots (available in every mode, lobby + creator only)
+    socket.on(CLIENT_EVENTS.HOST_ADD_BOT, (payload, ack) => rooms.addBot(socket, payload, ack));
+    socket.on(CLIENT_EVENTS.HOST_REMOVE_BOT, (payload, ack) => rooms.removeBot(socket, payload, ack));
+    socket.on(CLIENT_EVENTS.HOST_FILL_BOTS, (payload, ack) => rooms.fillBots(socket, payload, ack));
+
+    // Dev tools (server enforces dev-mode)
     socket.on("dev:addBot", (payload, ack) => rooms.devAddBot(socket, payload, ack));
     socket.on("dev:removeBot", (payload, ack) => rooms.devRemoveBot(socket, payload, ack));
     socket.on("dev:fillBots", (payload, ack) => rooms.devFillBots(socket, payload, ack));
     socket.on("dev:setRoles", (payload, ack) => rooms.devSetRolePlan(socket, payload, ack));
     socket.on("dev:clearRoles", (payload, ack) => rooms.devClearRolePlan(socket, payload, ack));
+    socket.on("dev:renamePlayer", (payload, ack) => rooms.devRenamePlayer(socket, payload, ack));
 
     socket.on("disconnect", () => rooms.handleDisconnect(socket));
   });

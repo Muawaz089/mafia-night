@@ -35,6 +35,9 @@ export const CLIENT_EVENTS = Object.freeze({
   ROOM_REJOIN: "room:rejoin",
   ROOM_LEAVE: "room:leave",
   ROOM_SETTINGS: "room:settings",
+  ROOM_READY: "room:ready",
+  ROOM_WATCH: "room:watch",
+  PLAYER_PROFILE: "player:profile",
   GAME_START: "game:start",
   ROLE_CONFIRM: "role:confirm",
   NIGHT_SELECT: "night:select",
@@ -42,11 +45,16 @@ export const CLIENT_EVENTS = Object.freeze({
   NIGHT_SAVE: "night:save",
   NIGHT_SAVE_LOCK: "night:saveLock",
   VOTE_CAST: "vote:cast",
+  CHAT_SEND: "chat:send",
   HOST_PAUSE: "host:pause",
   HOST_SKIP: "host:skip",
   HOST_KICK: "host:kick",
   HOST_RESTART: "host:restart",
   HOST_EXTEND: "host:extend",
+  HOST_ADD_BOT: "host:addBot",
+  HOST_REMOVE_BOT: "host:removeBot",
+  HOST_FILL_BOTS: "host:fillBots",
+  NARRATOR_DONE: "narrator:done",
 });
 
 export const SERVER_EVENTS = Object.freeze({

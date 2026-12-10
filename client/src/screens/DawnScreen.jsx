@@ -1,9 +1,10 @@
 import React from "react";
+import ChatPanel from "../components/ChatPanel.jsx";
 import { Badge, Card } from "../components/ui.jsx";
 import { Timer } from "../components/Timer.jsx";
 import { NightOutcomes, PublicRoster } from "../components/PublicResults.jsx";
 
-export default function DawnScreen({ view }) {
+export default function DawnScreen({ view, api }) {
   return (
     <div className="result-layout">
       <Card className="p-5 sm:p-7">
@@ -19,7 +20,10 @@ export default function DawnScreen({ view }) {
           <NightOutcomes view={view} />
         </div>
       </Card>
-      <PublicRoster view={view} />
+      <div className="space-y-4">
+        <PublicRoster view={view} />
+        {!view.me?.alive && <ChatPanel view={view} api={api} sendChannel="spectator" />}
+      </div>
     </div>
   );
 }

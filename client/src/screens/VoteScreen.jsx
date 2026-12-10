@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { Badge, Banner, Button, Card } from "../components/ui.jsx";
-import { Timer } from "../components/Timer.jsx";
+import { NarratorWait, Timer, useCountdown } from "../components/Timer.jsx";
+import Avatar from "../components/Avatar.jsx";
+import ChatPanel from "../components/ChatPanel.jsx";
 import { CLIENT_EVENTS } from "../../../shared/events.js";
 
 export default function VoteScreen({ view, api }) {
@@ -10,10 +12,13 @@ export default function VoteScreen({ view, api }) {
   const [msg, setMsg] = useState("");
   const hasVoted = !!view?.vote?.hasVoted;
   const meId = view?.me?.id;
+  const narration = useCountdown(view?.narrationEndsAt);
+  const narrating = !!narration && narration.remainingMs > 0;
+
   const targets = view.players.filter((player) => player.alive && player.id !== meId);
   const unavailable = view.players.filter((player) => !player.alive || player.id === meId);
   const selectedPlayer = targets.find((player) => player.id === selected);
-  const canSubmit = view.vote?.canVote && !view.paused && !busy && (selected === null || selectedPlayer);
+  const canSubmit = view.vote?.canVote && !view.paused && !narrating && !busy && (selected === null || selectedPlayer);
 
   async function submit() {
     if (!canSubmit) return;
@@ -36,6 +41,8 @@ export default function VoteScreen({ view, api }) {
           <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
 
+        {narrating && <NarratorWait view={view} className="mt-4" />}
+
         {hasVoted && !editing ? (
           <div className="mt-6 space-y-3">
             <Banner tone="ok">Vote submitted. Waiting for other players...</Banner>
@@ -52,9 +59,13 @@ export default function VoteScreen({ view, api }) {
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => setSelected(p.id)}
-                    className={`flex min-h-[56px] items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${isSelected ? "border-violet-400 bg-violet-950/40 text-white ring-2 ring-violet-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"}`}
+                    disabled={narrating}
+                    className={`flex min-h-[56px] items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 ${isSelected ? "border-violet-400 bg-violet-950/40 text-white ring-2 ring-violet-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"}`}
                   >
-                    <span className="font-semibold">{p.name}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Avatar player={p} size="sm" />
+                      <span className="truncate font-semibold">{p.name}</span>
+                    </span>
                     {isSelected && <Badge tone="indigo">Selected</Badge>}
                   </button>
                 );
@@ -66,7 +77,8 @@ export default function VoteScreen({ view, api }) {
                 type="button"
                 aria-pressed={selected === null}
                 onClick={() => setSelected(null)}
-                className={`flex min-h-[52px] w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${selected === null ? "border-slate-500 bg-slate-800 text-white ring-2 ring-slate-500/30" : "border-slate-800 bg-slate-950/20 text-slate-300 hover:bg-slate-900"}`}
+                disabled={narrating}
+                className={`flex min-h-[52px] w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 ${selected === null ? "border-slate-500 bg-slate-800 text-white ring-2 ring-slate-500/30" : "border-slate-800 bg-slate-950/20 text-slate-300 hover:bg-slate-900"}`}
               >
                 <span className="font-semibold">Abstain</span>
                 {selected === null && <Badge tone="slate">Selected</Badge>}
@@ -86,6 +98,7 @@ export default function VoteScreen({ view, api }) {
         )}
       </Card>
 
+      <div className="space-y-6">
       <Card className="p-6 sm:p-8">
         <h3 className="text-lg font-bold text-white">Voting rules</h3>
         <ul className="mt-4 space-y-3 text-sm text-slate-300">
@@ -104,6 +117,8 @@ export default function VoteScreen({ view, api }) {
           ))}
         </ul>
       </Card>
+      <ChatPanel view={view} api={api} />
+      </div>
     </div>
   );
 }

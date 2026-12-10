@@ -99,11 +99,18 @@ describe("setup", () => {
     );
   });
 
-  it("builds role list for 7-player simple edition (2 mafia)", () => {
+  it("builds role list for 7-player simple edition (2 Mafia with Auto)", () => {
     const roles = buildRoleList(EDITIONS.SIMPLE, 7);
     expect(roles.filter((r) => r === ROLE_IDS.MAFIA)).toHaveLength(2);
     expect(roles.filter((r) => r === ROLE_IDS.DOCTOR)).toHaveLength(1);
     expect(roles.filter((r) => r === ROLE_IDS.CIVILIAN)).toHaveLength(4);
+  });
+
+  it("builds role list for 8-player simple edition (2 mafia)", () => {
+    const roles = buildRoleList(EDITIONS.SIMPLE, 8);
+    expect(roles.filter((r) => r === ROLE_IDS.MAFIA)).toHaveLength(2);
+    expect(roles.filter((r) => r === ROLE_IDS.DOCTOR)).toHaveLength(1);
+    expect(roles.filter((r) => r === ROLE_IDS.CIVILIAN)).toHaveLength(5);
   });
 
   it("builds role list for 10-player grandma edition", () => {

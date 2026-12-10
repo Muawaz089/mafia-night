@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EVENT_TYPES, PHASES } from "../../shared/events.js";
+import { estimateNarrationMs } from "../../shared/narration.js";
 import { ROLE_IDS } from "../../server/engine/roles.js";
 import {
   buildNarrationReport,
@@ -149,5 +150,19 @@ describe("buildNarrationReport", () => {
     const chunks = splitForSpeech("A".repeat(180) + ". " + "B".repeat(180) + ".");
     expect(chunks.length).toBeGreaterThan(1);
     expect(chunks.every((c) => c.length <= 190)).toBe(true);
+  });
+});
+
+describe("estimateNarrationMs", () => {
+  it("returns 0 for an empty cue list", () => {
+    expect(estimateNarrationMs([])).toBe(0);
+    expect(estimateNarrationMs()).toBe(0);
+  });
+
+  it("returns a positive fallback duration per cue and sums cues", () => {
+    const one = estimateNarrationMs(["dawn"]);
+    const two = estimateNarrationMs(["mafia_sleep", "dawn"]);
+    expect(one).toBeGreaterThan(0);
+    expect(two).toBeGreaterThan(one);
   });
 });

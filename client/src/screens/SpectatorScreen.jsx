@@ -1,6 +1,8 @@
 import React from "react";
 import { Badge, Banner, Card } from "../components/ui.jsx";
 import { Timer } from "../components/Timer.jsx";
+import Avatar from "../components/Avatar.jsx";
+import ChatPanel from "../components/ChatPanel.jsx";
 
 function nameOf(view, id) {
   return view?.players?.find((p) => p.id === id)?.name || "Unknown";
@@ -25,7 +27,7 @@ function eventText(view, e) {
   }
 }
 
-export default function SpectatorScreen({ view }) {
+export default function SpectatorScreen({ view, api }) {
   const phase = view?.phase;
   const lastPublic = [...(view?.log || [])].reverse().slice(0, 8).reverse();
 
@@ -60,20 +62,32 @@ export default function SpectatorScreen({ view }) {
         </div>
       </Card>
 
-      <Card className="p-6 sm:p-8">
-        <h3 className="text-lg font-bold text-white">Players</h3>
-        <div className="mt-4 space-y-2">
-          {(view?.players || []).map((p) => (
-            <div key={p.id} className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">
-              <div>
-                <div className="font-medium text-slate-100">{p.name}{p.id === view?.me?.id ? <span className="text-slate-400"> (you)</span> : ""}</div>
-                <div className="text-xs text-slate-500">{p.alive ? "Alive" : `Eliminated · ${p.roleId || "role"}`}</div>
+      <div className="space-y-6">
+        <ChatPanel
+          view={view}
+          api={api}
+          sendChannel="spectator"
+          channels={["public", "spectator"]}
+        />
+
+        <Card className="p-6 sm:p-8">
+          <h3 className="text-lg font-bold text-white">Players</h3>
+          <div className="mt-4 space-y-2">
+            {(view?.players || []).map((p) => (
+              <div key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Avatar player={p} size="sm" className={p.alive ? "" : "opacity-70 grayscale"} />
+                  <div className="min-w-0">
+                    <div className="truncate font-medium text-slate-100">{p.name}{p.id === view?.me?.id ? <span className="text-slate-400"> (you)</span> : ""}</div>
+                    <div className="text-xs text-slate-500">{p.alive ? "Alive" : `Eliminated · ${p.roleId || "role"}`}</div>
+                  </div>
+                </div>
+                <Badge tone={p.alive ? "green" : "slate"}>{p.alive ? "Alive" : "Out"}</Badge>
               </div>
-              <Badge tone={p.alive ? "green" : "slate"}>{p.alive ? "Alive" : "Out"}</Badge>
-            </div>
-          ))}
-        </div>
-      </Card>
+            ))}
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

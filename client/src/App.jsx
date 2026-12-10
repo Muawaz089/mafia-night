@@ -5,7 +5,12 @@ import { PHASES, CLIENT_EVENTS, SERVER_EVENTS } from "../../shared/events.js";
 import { initAudio, isPublicNarrationCue, playNarrationCue, setNarrationEnabled, stopNarration, syncNarration } from "./audio/narrator.js";
 import { Banner, Button, Card } from "./components/ui.jsx";
 import { HostControls } from "./components/HostControls.jsx";
+import { NarratorWait } from "./components/Timer.jsx";
+import { RulesDialog, WinConditionsBar } from "./components/GameRules.jsx";
+import TutorialDialog, { hasSeenTutorial } from "./components/Tutorial.jsx";
+import useWakeLock from "./hooks/useWakeLock.js";
 import HomeScreen from "./screens/HomeScreen.jsx";
+import DisplayScreen from "./screens/DisplayScreen.jsx";
 import LobbyScreen from "./screens/LobbyScreen.jsx";
 import RoleRevealScreen from "./screens/RoleRevealScreen.jsx";
 import NightMafiaScreen from "./screens/NightMafiaScreen.jsx";
@@ -18,6 +23,18 @@ import VoteResultScreen from "./screens/VoteResultScreen.jsx";
 import GameOverScreen from "./screens/GameOverScreen.jsx";
 import SpectatorScreen from "./screens/SpectatorScreen.jsx";
 
+function initialDisplayCode() {
+  if (typeof window === "undefined") return "";
+  try {
+    return (new URLSearchParams(window.location.search).get("display") || "")
+      .trim()
+      .toUpperCase()
+      .slice(0, 8);
+  } catch {
+    return "";
+  }
+}
+
 export default function App() {
   const viewRef = useRef(null);
   const publicVoiceRef = useRef(false);
@@ -29,8 +46,19 @@ export default function App() {
     return Boolean(saved?.code && saved?.playerId && saved?.rejoinToken);
   });
   const [view, setView] = useState(null);
+  const [displayCode] = useState(initialDisplayCode);
+  const [displayView, setDisplayView] = useState(null);
+  const [displayError, setDisplayError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(() => !hasSeenTutorial());
+
+  const wakeLockActive =
+    !!displayCode ||
+    (!!view && view.phase !== PHASES.LOBBY && view.phase !== PHASES.GAME_OVER);
+  useWakeLock(wakeLockActive);
+
   const [publicVoice, setPublicVoice] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState("");
 
@@ -40,7 +68,7 @@ export default function App() {
     viewRef.current = next;
     setView(next);
   }, []);
-  const socket = useMemo(createSocket, []);
+  const socket = useMemo(() => createSocket(), []);
 
   useEffect(() => {
     let disposed = false;
@@ -95,6 +123,17 @@ export default function App() {
     function onConnect() {
       setConnected(true);
       setError("");
+      if (displayCode) {
+        socket.emit(CLIENT_EVENTS.ROOM_WATCH, { code: displayCode }, (res) => {
+          if (res?.ok) {
+            setDisplayError("");
+            if (res.view) setDisplayView(res.view);
+          } else {
+            setDisplayError(res?.error?.message || "Could not open the display for that room.");
+          }
+        });
+        return;
+      }
       const sess = loadSession();
       const urlCode = codeFromUrl();
       clearRejoinTimer();
@@ -127,6 +166,11 @@ export default function App() {
       setError(err?.message ? `Could not connect: ${err.message}` : "Could not reach the game server. Check that you are on the same network.");
     }
     function onStateUpdate(nextView) {
+      if (displayCode) {
+        setDisplayView(nextView);
+        setDisplayError("");
+        return;
+      }
       const sess = loadSession();
       if (!sess || nextView?.code !== sess.code || nextView?.me?.id !== sess.playerId) return;
       updateView(nextView);
@@ -134,6 +178,10 @@ export default function App() {
       setError("");
     }
     function onServerError(err) {
+      if (displayCode) {
+        setDisplayError(err?.message || "Server error.");
+        return;
+      }
       setError(err?.message || "Server error.");
     }
     function onRoomKicked(payload) {
@@ -145,6 +193,7 @@ export default function App() {
       setNotice(payload?.message || "You were removed from the room.");
     }
     function onNarratorCue(payload) {
+      if (displayCode) return;
       const sess = loadSession();
       const current = viewRef.current;
       const isHost = current?.creatorId === sess?.playerId;
@@ -160,6 +209,9 @@ export default function App() {
         }).then((result) => {
           if (result === "unavailable" && publicVoiceRef.current && !isHost) {
             setVoiceStatus("Voice could not play. Tap Public voice to turn it off and back on.");
+          }
+          if (isHost && result !== "stopped" && payload.gatesPhase) {
+            socket.emit(CLIENT_EVENTS.NARRATOR_DONE, { cue: payload.cue, phase: payload.phase, round: payload.round });
           }
         });
       }
@@ -187,17 +239,17 @@ export default function App() {
       socket.disconnect();
       stopNarration();
     };
-  }, [socket, updateView]);
+  }, [socket, updateView, displayCode]);
 
   const api = useCallback((event, payload) => emitAck(socket, event, payload), [socket]);
 
-  async function handleCreate({ name, edition }) {
+  async function handleCreate({ name, edition, profile }) {
     initAudio();
     setJoining(true);
     setError("");
     setNotice("");
     try {
-      const res = await api(CLIENT_EVENTS.ROOM_CREATE, { name, edition });
+      const res = await api(CLIENT_EVENTS.ROOM_CREATE, { name, edition, profile });
       if (!res?.ok) {
         setError(res?.error?.message || "Could not create room.");
         return;
@@ -213,12 +265,12 @@ export default function App() {
     }
   }
 
-  async function handleJoin({ name, code }) {
+  async function handleJoin({ name, code, profile }) {
     setJoining(true);
     setError("");
     setNotice("");
     try {
-      const res = await api(CLIENT_EVENTS.ROOM_JOIN, { name, code: code.trim().toUpperCase() });
+      const res = await api(CLIENT_EVENTS.ROOM_JOIN, { name, code: code.trim().toUpperCase(), profile });
       if (!res?.ok) {
         setError(res?.error?.message || "Could not join room.");
         return;
@@ -276,6 +328,17 @@ export default function App() {
 
   const screen = pickScreen(view, restoring);
 
+  if (displayCode) {
+    return (
+      <DisplayScreen
+        view={displayView}
+        code={displayCode}
+        connected={connected}
+        error={displayError}
+      />
+    );
+  }
+
   return (
     <div className="game-shell min-h-screen text-slate-100" data-screen={screen.toLowerCase()}>
       <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-4 sm:px-6 lg:px-8">
@@ -304,6 +367,12 @@ export default function App() {
                 {publicVoice ? "Public voice on" : "Enable public voice"}
               </Button>
             )}
+            <Button variant="ghost" className="min-h-[40px] px-3 py-2 text-sm" onClick={() => setTutorialOpen(true)}>
+              How to play
+            </Button>
+            <Button variant="secondary" className="min-h-[40px] px-3 py-2 text-sm" onClick={() => setRulesOpen(true)}>
+              Rules
+            </Button>
             {session && (
               <Button variant="ghost" className="min-h-[40px] px-3 py-2 text-sm" onClick={handleLeave}>
                 Leave
@@ -311,6 +380,13 @@ export default function App() {
             )}
           </div>
         </header>
+
+        <WinConditionsBar onOpenRules={() => setRulesOpen(true)} className="mb-4" />
+        {view?.narrationEndsAt && (
+          <div className="mb-4">
+            <NarratorWait view={view} />
+          </div>
+        )}
 
         {error && <Banner tone="error" className="mb-4">{error}</Banner>}
         {notice && !error && <Banner tone="info" className="mb-4">{notice}</Banner>}
@@ -326,10 +402,10 @@ export default function App() {
           {screen === "NIGHT_MAFIA" && <NightMafiaScreen view={view} api={api} />}
           {screen === "NIGHT_DOCTOR" && <NightDoctorScreen view={view} api={api} />}
           {screen === "NIGHT_SLEEPING" && <NightSleepingScreen view={view} />}
-          {screen === "DAWN" && <DawnScreen view={view} />}
+          {screen === "DAWN" && <DawnScreen view={view} api={api} />}
           {screen === "DISCUSSION" && <DiscussionScreen view={view} api={api} />}
           {screen === "VOTE" && <VoteScreen view={view} api={api} />}
-          {screen === "VOTE_RESULT" && <VoteResultScreen view={view} />}
+          {screen === "VOTE_RESULT" && <VoteResultScreen view={view} api={api} />}
           {screen === "GAME_OVER" && <GameOverScreen view={view} api={api} />}
           {screen === "SPECTATOR" && <SpectatorScreen view={view} api={api} />}
           {screen === "LOADING" && (
@@ -346,6 +422,9 @@ export default function App() {
           Keep this tab open. If you refresh, you will rejoin automatically.
         </footer>
       </div>
+
+      <RulesDialog open={rulesOpen} onClose={() => setRulesOpen(false)} view={view} />
+      <TutorialDialog open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
     </div>
   );
 }
@@ -379,6 +458,7 @@ function pickScreen(view, restoring) {
 
   const nightPhase = phase === PHASES.NIGHT_MAFIA || phase === PHASES.NIGHT_DOCTOR;
   if (nightPhase) {
+    if (me && !me.alive) return "SPECTATOR";
     if (view.night?.canAct && me?.alive) {
       if (phase === PHASES.NIGHT_MAFIA) return "NIGHT_MAFIA";
       if (phase === PHASES.NIGHT_DOCTOR) return "NIGHT_DOCTOR";

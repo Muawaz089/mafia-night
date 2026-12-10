@@ -3,7 +3,7 @@ import { CLIENT_EVENTS, SERVER_EVENTS, PHASES } from "../../shared/events.js";
 import { ROLE_IDS } from "../../server/engine/roles.js";
 
 export class BotClient {
-  constructor({ url, name, logger = null }) {
+  constructor({ url, name, logger = null, autoPlay = true, autoAckNarration = true, autoReady = true }) {
     this.url = url;
     this.name = name;
     this.logger = logger;
@@ -13,8 +13,12 @@ export class BotClient {
     this.code = null;
     this.views = [];
     this.errors = [];
+    this.cues = [];
     this.latestView = null;
     this._connected = false;
+    this.autoPlay = autoPlay;
+    this.autoAckNarration = autoAckNarration;
+    this.autoReady = autoReady;
   }
 
   async connect() {
@@ -29,6 +33,17 @@ export class BotClient {
       this._maybeAct(view).catch((e) => {
         this.errors.push({ type: "ACT_ERROR", message: e?.message || String(e) });
       });
+    });
+    this.socket.on(SERVER_EVENTS.NARRATOR_CUE, (payload) => {
+      this.cues.push(payload?.cue);
+      // Simulate a muted host device: acknowledge immediately so tests do not wait
+      // for the server's narration fallback timer.
+      if (this.autoAckNarration && this.latestView?.creatorId === this.playerId) {
+        this.emitAck(CLIENT_EVENTS.NARRATOR_DONE, {
+          cue: payload?.cue,
+          phase: payload?.phase,
+        }).catch(() => {});
+      }
     });
     this.socket.on(SERVER_EVENTS.ERROR, (err) => {
       this.errors.push(err);
@@ -55,12 +70,14 @@ export class BotClient {
   async createRoom({ edition = "simple", settings = {} } = {}) {
     const res = await this.emitAck(CLIENT_EVENTS.ROOM_CREATE, { name: this.name, edition, settings });
     this._applyJoinRes(res);
+    await this._autoReady();
     return res;
   }
 
   async joinRoom(code) {
     const res = await this.emitAck(CLIENT_EVENTS.ROOM_JOIN, { code, name: this.name });
     this._applyJoinRes(res);
+    await this._autoReady();
     return res;
   }
 
@@ -71,7 +88,19 @@ export class BotClient {
       rejoinToken: this.rejoinToken,
     });
     this._applyJoinRes(res);
+    await this._autoReady();
     return res;
+  }
+
+  async setReady(ready = true) {
+    return this.emitAck(CLIENT_EVENTS.ROOM_READY, { ready });
+  }
+
+  async _autoReady() {
+    if (!this.autoReady) return;
+    if (this.latestView?.phase !== PHASES.LOBBY) return;
+    if (this.latestView?.me?.ready) return;
+    await this.setReady(true).catch(() => {});
   }
 
   async startGame() {
@@ -84,6 +113,10 @@ export class BotClient {
 
   async skip() {
     return this.emitAck(CLIENT_EVENTS.HOST_SKIP, {});
+  }
+
+  async sendChat(text) {
+    return this.emitAck(CLIENT_EVENTS.CHAT_SEND, { text });
   }
 
   async pause() {
@@ -108,9 +141,15 @@ export class BotClient {
   }
 
   async _maybeAct(view) {
+    if (!this.autoPlay) return;
     if (!view || !view.me) return;
     const me = view.me;
     const phase = view.phase;
+
+    if (phase === PHASES.LOBBY) {
+      if (this.autoReady && !me.ready) await this._autoReady();
+      return;
+    }
 
     if (phase === PHASES.ROLE_REVEAL) {
       // Confirm role (idempotent on server). Only send it when needed so a
@@ -166,13 +205,13 @@ export class BotClient {
 
   _pickMafiaTarget(view) {
     const meId = view.me.id;
-    const candidates = view.players.filter(
-      (p) => p.alive && p.id !== meId && p.id !== view.night?.partner?.id
+    // Join order (view.players) is stable; targeting the first living non-mafia
+    // concentrates kills so games finish quickly in tests.
+    return (
+      view.players.find(
+        (p) => p.alive && p.id !== meId && p.id !== view.night?.partner?.id
+      ) || null
     );
-    // Prefer non-mafia partner already excluded; avoid targeting revealed dead etc. (alive only)
-    // Pick deterministically: first by id to keep tests stable-ish.
-    candidates.sort((a, b) => a.id.localeCompare(b.id));
-    return candidates[0] || null;
   }
 
   _pickDoctorTarget(view) {
@@ -186,10 +225,9 @@ export class BotClient {
 
   _pickVoteTarget(view) {
     const meId = view.me.id;
-    const candidates = view.players.filter((p) => p.alive && p.id !== meId);
-    candidates.sort((a, b) => a.id.localeCompare(b.id));
-    // Deterministic: vote first candidate. This ensures progress.
-    return candidates[0] || null;
+    // Join order is stable; everyone converges on the first living player,
+    // so votes rarely tie and test games finish quickly.
+    return view.players.find((p) => p.alive && p.id !== meId) || null;
   }
 }
 

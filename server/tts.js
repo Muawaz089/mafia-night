@@ -82,5 +82,6 @@ export function createTtsService({ logger = console, fetchImpl = globalThis.fetc
 
 export function normalizeText(rawText) {
   if (typeof rawText !== "string") return "";
+  // eslint-disable-next-line no-control-regex -- Remove control characters before speech synthesis.
   return rawText.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_TEXT_LENGTH);
 }

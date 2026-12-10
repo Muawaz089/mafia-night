@@ -74,7 +74,7 @@ describe("narration audio", () => {
   });
 
   it("uses the unlocked audio context when automatic media playback is blocked", async () => {
-    const source = { connect: vi.fn(), disconnect: vi.fn(), start: vi.fn() };
+    const source = { connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), playbackRate: {} };
     const decode = vi.fn().mockResolvedValue({ duration: 3 });
     vi.stubGlobal("window", {
       AudioContext: class {
@@ -85,6 +85,7 @@ describe("narration audio", () => {
         }
         decodeAudioData = decode;
         createBufferSource() { return source; }
+        createGain() { return { gain: {}, connect: vi.fn(), disconnect: vi.fn() }; }
       },
     });
     const { players } = mockAudio();

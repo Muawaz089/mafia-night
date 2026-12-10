@@ -7,6 +7,10 @@ Mobile-friendly multiplayer web version of the Mafia social deduction party game
 - **Server-authoritative**: Roles, night actions, and individual votes never leave the server to unauthorized clients.
 - **Built-in Moderator**: Automatic role dealing, server-side timers, hold-to-reveal cards, shared-device narration cues (with browser text-to-speech fallback), QR code join, and automatic win checks.
 
+- **Ready check and chat**: Every human readies up before game start. Living players can chat during discussion and voting. Eliminated players have their own chat.
+- **Public display and room recap**: Open `/?display=CODE` for a silent projector view. The lobby and game-over screen show standings across games.
+- **Install and resume**: The PWA can be installed in supported browsers, and the server can restore active rooms from a JSON snapshot.
+
 ---
 
 ## Quick Start (Local Development)
@@ -64,11 +68,14 @@ The creator can add server-driven bots in the Lobby in **every mode**. Bots foll
    ```
    The server prefers real Wi-Fi/Ethernet private addresses over virtual adapters, but `LAN_HOST` always wins.
 
+The lobby also has a **public display** link for a TV or projector.
+
 ### Narration Audio Tip
 - The host device plays the complete narration. On a phone that joined the room, tap **Enable public voice** to hear dawn and voting announcements. Private night instructions play on the host device.
 - Night and vote results are spoken with player names (for example, “The mafia attacked Mia. The doctor saved Mia, so Mia lives.”). The server synthesizes the text, with browser speech and generic recorded clips as fallbacks.
 - The lobby's **Test voice** button plays the bundled `dawn` clip and reports whether it used a recorded clip, speech synthesis, or no available voice.
 - Recorded clips live in `client/public/audio/`. If a clip is missing, the browser's built-in speech synthesis is used as a fallback (when the device has a speech engine installed).
+- The server waits for the host to finish the phase cues before starting action timers. A timeout lets the round proceed if the host disconnects. The host can adjust volume, rate, and the browser fallback voice in the lobby.
 - Tapping **Start game** (or **Test voice** in the Lobby) unlocks browser audio.
 - The host can choose the Mafia count in the lobby (Auto scales with player count; manual values are clamped to a legal range). The game continues after Mafia parity until one side is completely eliminated.
 
@@ -87,7 +94,7 @@ The creator can add server-driven bots in the Lobby in **every mode**. Bots foll
 
 ## Mode B: Cloud Deployment (Render, Railway, Fly.io)
 
-Mafia Night uses **WebSockets (Socket.IO)** and stores active rooms **in memory** on a single Node.js process. Any Node host that supports HTTPS and WebSockets works cleanly.
+Mafia Night uses **WebSockets (Socket.IO)** and runs active rooms on a single Node.js process. The server snapshots rooms to `.data/rooms.json` by default. Use a persistent disk to retain them across deployments.
 
 ### Required Configuration
 - **Build command**: `npm install && npm run build`
@@ -97,7 +104,8 @@ Mafia Night uses **WebSockets (Socket.IO)** and stores active rooms **in memory*
   - `LAN_HOST` is only useful for local LAN play; leave it unset in the cloud.
   - `BOTS=0` hides practice bots; by default the host may fill empty seats with bots.
   - Do **not** set `DEV_MODE=1` in production. Rooms then enforce the real 6–30 player limits and manual role tools stay hidden.
-- **Scaling**: Keep **1 instance** (single process), because room state is held in memory (`Map`).
+  - `ROOMS_FILE` overrides the snapshot path. Set `PERSIST_ROOMS=0` to disable persistence.
+- **Scaling**: Keep **1 instance**. The in-memory rooms and snapshot file belong to that process.
 - **Health check endpoint**: `GET /health` returns `{ ok: true, lanIps: [...] }`.
 
 ### Platform Quick Guides
@@ -128,7 +136,7 @@ Mafia Night uses **WebSockets (Socket.IO)** and stores active rooms **in memory*
 ```bash
 npm test
 ```
-Runs unit tests (setup, night resolution, voting, win check, QR code generation, narration cue transitions, simulation sanity) and full Socket.IO integration tests (hidden-information leak checks, reconnect/rejoin, host controls).
+The suite covers game rules, voting, narration, chat isolation, room persistence, ready checks, and public display privacy. Run `npm run lint` and `npm run build` to match the other CI checks.
 
 ### Bot Balance Simulation
 Plays thousands of pure-engine games across player counts 6–30 for both Simple and Grandma editions and compares balance tuning variants:

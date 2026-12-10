@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { Badge, Banner, Button, Card } from "../components/ui.jsx";
 import { Timer } from "../components/Timer.jsx";
+import Avatar from "../components/Avatar.jsx";
+import ChatPanel from "../components/ChatPanel.jsx";
 import { CLIENT_EVENTS } from "../../../shared/events.js";
 
 export default function DiscussionScreen({ view, api }) {
@@ -70,33 +72,43 @@ export default function DiscussionScreen({ view, api }) {
         {!isCreator && <Banner tone="info" className="mt-6">The room creator can skip to voting when everyone is ready.</Banner>}
       </Card>
 
-      <Card className="p-6 sm:p-8">
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="text-lg font-bold text-white">Living players</h3>
-          <Badge tone="green">{living.length} alive</Badge>
-        </div>
-        <ul className="mt-4 space-y-2">
-          {living.map((p) => (
-            <li key={p.id} className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">
-              <span className="font-medium text-slate-100">{p.name}{p.id === view?.me?.id ? <span className="text-slate-400"> (you)</span> : ""}</span>
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" aria-label="Alive" />
-            </li>
-          ))}
-        </ul>
-        {eliminated.length > 0 && (
-          <>
-            <div className="mt-6 text-sm font-semibold text-slate-300">Eliminated</div>
-            <ul className="mt-2 space-y-2">
-              {eliminated.map((p) => (
-                <li key={p.id} className="flex items-center justify-between rounded-xl border border-slate-800/80 bg-slate-950/20 px-4 py-2.5 text-slate-400">
-                  <span>{p.name}</span>
-                  <span className="text-xs">{p.roleId}</span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </Card>
+      <div className="space-y-6">
+        <ChatPanel view={view} api={api} sendChannel="public" channels={["public"]} />
+
+        <Card className="p-6 sm:p-8">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-lg font-bold text-white">Living players</h3>
+            <Badge tone="green">{living.length} alive</Badge>
+          </div>
+          <ul className="mt-4 space-y-2">
+            {living.map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">
+                <span className="flex min-w-0 items-center gap-2">
+                  <Avatar player={p} size="sm" />
+                  <span className="truncate font-medium text-slate-100">{p.name}{p.id === view?.me?.id ? <span className="text-slate-400"> (you)</span> : ""}</span>
+                </span>
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" aria-label="Alive" />
+              </li>
+            ))}
+          </ul>
+          {eliminated.length > 0 && (
+            <>
+              <div className="mt-6 text-sm font-semibold text-slate-300">Eliminated</div>
+              <ul className="mt-2 space-y-2">
+                {eliminated.map((p) => (
+                  <li key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-slate-950/20 px-4 py-2.5 text-slate-400">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Avatar player={p} size="sm" className="opacity-70 grayscale" />
+                      <span className="truncate">{p.name}</span>
+                    </span>
+                    <span className="text-xs">{p.roleId}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }

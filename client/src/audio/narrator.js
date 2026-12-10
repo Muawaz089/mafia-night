@@ -1,6 +1,8 @@
 import { PHASES } from "../../../shared/events.js";
 
 const ENABLED_KEY = "mafia-night.narration";
+const SETTINGS_KEY = "mafia-night.narration.settings";
+const DEFAULT_SETTINGS = Object.freeze({ enabled: true, volume: 1, rate: 0.98, voiceName: "" });
 // A short, silent PCM clip primes the same media element used by the cues.
 const SILENT_CLIP = "data:audio/wav;base64,UklGRmQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YUAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
 
@@ -34,7 +36,7 @@ export function isPublicNarrationCue(cue) {
 let audioUnlocked = false;
 let audioPlayer = null;
 let audioContext = null;
-let narrationEnabled;
+let narrationSettings;
 let cancelCurrentAudio = null;
 let cancelCurrentSpeech = null;
 let speechEngineFailedAt = 0;
@@ -42,25 +44,71 @@ const queue = [];
 let playing = false;
 let drainToken = 0;
 
-export function isNarrationEnabled() {
-  if (narrationEnabled !== undefined) return narrationEnabled;
-  if (typeof window === "undefined") return true;
+function clamp(value, min, max) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return min;
+  return Math.min(max, Math.max(min, n));
+}
+
+export function getNarrationSettings() {
+  if (narrationSettings) return narrationSettings;
+  let enabled = DEFAULT_SETTINGS.enabled;
+  let stored = {};
   try {
-    const val = window.localStorage.getItem(ENABLED_KEY);
-    return val !== "false";
-  } catch {
-    return true;
-  }
+    const rawEnabled = window.localStorage.getItem(ENABLED_KEY);
+    if (rawEnabled !== null) enabled = rawEnabled !== "false";
+    stored = JSON.parse(window.localStorage.getItem(SETTINGS_KEY) || "{}") || {};
+  } catch {}
+  return {
+    enabled,
+    volume: clamp(stored.volume ?? DEFAULT_SETTINGS.volume, 0, 1),
+    rate: clamp(stored.rate ?? DEFAULT_SETTINGS.rate, 0.5, 1.5),
+    voiceName: typeof stored.voiceName === "string" ? stored.voiceName : "",
+  };
+}
+
+export function setNarrationSettings(patch = {}) {
+  const current = getNarrationSettings();
+  const next = {
+    ...current,
+    ...patch,
+    volume: clamp(patch.volume ?? current.volume, 0, 1),
+    rate: clamp(patch.rate ?? current.rate, 0.5, 1.5),
+    voiceName:
+      patch.voiceName !== undefined
+        ? String(patch.voiceName || "")
+        : current.voiceName,
+  };
+  try {
+    window.localStorage.setItem(ENABLED_KEY, next.enabled ? "true" : "false");
+    window.localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ volume: next.volume, rate: next.rate, voiceName: next.voiceName })
+    );
+  } catch {}
+  narrationSettings = next;
+  if (!next.enabled) stopNarration();
+  return next;
+}
+
+export function isNarrationEnabled() {
+  return getNarrationSettings().enabled;
 }
 
 export function setNarrationEnabled(enabled) {
-  narrationEnabled = enabled;
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.setItem(ENABLED_KEY, enabled ? "true" : "false");
-    } catch {}
+  setNarrationSettings({ enabled: !!enabled });
+}
+
+export function listNarrationVoices() {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
+  try {
+    return window.speechSynthesis
+      .getVoices()
+      .map((v) => ({ name: v.name, lang: v.lang }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  } catch {
+    return [];
   }
-  if (!enabled) stopNarration();
 }
 
 export function isAudioUnlocked() {
@@ -239,6 +287,10 @@ function tryPlayMedia(src) {
   const audio = getAudioPlayer();
   if (!audio) return Promise.resolve(false);
   return new Promise((resolve) => {
+    const { volume, rate } = getNarrationSettings();
+    audio.volume = volume;
+    audio.defaultPlaybackRate = rate;
+    audio.playbackRate = rate;
     audio.preload = "auto";
     audio.src = src;
     let settled = false;
@@ -292,6 +344,7 @@ function playAudioBuffer(src, context) {
   return new Promise((resolve) => {
     const request = new AbortController();
     let source;
+    let gain;
     let settled = false;
     let timer = setTimeout(() => finish(false), 2500);
 
@@ -312,6 +365,7 @@ function playAudioBuffer(src, context) {
         }
         source.disconnect();
       }
+      gain?.disconnect();
       resolve(played);
     }
 
@@ -325,7 +379,12 @@ function playAudioBuffer(src, context) {
         if (context.state !== "running") return finish(false);
         source = context.createBufferSource();
         source.buffer = buffer;
-        source.connect(context.destination);
+        const { volume, rate } = getNarrationSettings();
+        source.playbackRate.value = rate;
+        gain = context.createGain();
+        gain.gain.value = volume;
+        gain.connect(context.destination);
+        source.connect(gain);
         source.onended = () => finish(true);
         source.start();
         clearTimeout(timer);
@@ -379,9 +438,12 @@ function speakFallback(text) {
       try {
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = "en-US";
-        utter.rate = 0.98;
+        const { volume, rate, voiceName } = getNarrationSettings();
+        utter.rate = rate;
+        utter.volume = volume;
         const voices = synth.getVoices?.() || [];
         const voice =
+          voices.find((v) => v.name === voiceName) ||
           voices.find((v) => /^en(-|_)?/i.test(v.lang) && v.localService) ||
           voices.find((v) => /^en/i.test(v.lang));
         if (voice) utter.voice = voice;
