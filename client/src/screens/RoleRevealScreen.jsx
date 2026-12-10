@@ -5,24 +5,28 @@ import { Timer } from "../components/Timer.jsx";
 const ROLE_INFO = {
   mafia: {
     label: "Mafia",
+    art: "🕶️",
     tone: "text-rose-300",
     ring: "ring-rose-500/40",
     description: "You are on the Mafia team. At night, choose a target with your partner and press Kill.",
   },
   doctor: {
     label: "Doctor",
+    art: "🩺",
     tone: "text-emerald-300",
     ring: "ring-emerald-500/40",
     description: "You are on the Town team. Each night, you may save one living player (including yourself).",
   },
   civilian: {
     label: "Civilian",
+    art: "🏠",
     tone: "text-sky-300",
     ring: "ring-sky-500/40",
     description: "You are on the Town team. No night action. Use discussion and voting to find the Mafia.",
   },
   grandma: {
     label: "Grandma",
+    art: "🧶",
     tone: "text-amber-300",
     ring: "ring-amber-500/40",
     description: "You are on the Town team. No night action. Any Mafia who targets you is removed from the game.",
@@ -35,7 +39,7 @@ export default function RoleRevealScreen({ view, api }) {
   const holdRef = useRef(null);
   const confirmed = confirmedLocal || !!view?.me?.roleConfirmed;
   const roleId = view?.me?.roleId;
-  const info = ROLE_INFO[roleId] || { label: roleId || "Unknown", tone: "text-slate-200", ring: "ring-slate-500/40", description: "" };
+  const info = ROLE_INFO[roleId] || { label: roleId || "Unknown", art: "🎭", tone: "text-slate-200", ring: "ring-slate-500/40", description: "" };
 
   useEffect(() => {
     function onBlur() {
@@ -111,8 +115,9 @@ export default function RoleRevealScreen({ view, api }) {
             >
               {revealed ? (
                 <div>
-                  <div className="text-xs font-semibold uppercase tracking-[0.25em] text-slate-400">You are</div>
-                  <div className={`mt-4 text-5xl font-black sm:text-6xl ${info.tone}`}>{info.label}</div>
+                  <div className="text-6xl sm:text-7xl" aria-hidden="true">{info.art}</div>
+                  <div className="mt-4 text-xs font-semibold uppercase tracking-[0.25em] text-slate-400">You are</div>
+                  <div className={`mt-2 text-5xl font-black sm:text-6xl ${info.tone}`}>{info.label}</div>
                   <p className="mx-auto mt-5 max-w-sm text-sm leading-6 text-slate-300">{info.description}</p>
                 </div>
               ) : (

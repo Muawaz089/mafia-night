@@ -2,6 +2,7 @@ import React from "react";
 import { Badge, Banner, Button, Card } from "../components/ui.jsx";
 import { CLIENT_EVENTS } from "../../../shared/events.js";
 import { NarratorWait, Timer } from "../components/Timer.jsx";
+import Avatar from "../components/Avatar.jsx";
 
 function playerName(view, id) {
   return view?.players?.find((p) => p.id === id)?.name || "Unknown";
@@ -71,10 +72,13 @@ export default function DawnScreen({ view, api }) {
         <h3 className="text-lg font-bold text-white">Players</h3>
         <div className="mt-4 space-y-2">
           {(view?.players || []).map((p) => (
-            <div key={p.id} className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">
-              <div>
-                <div className="font-medium text-slate-100">{p.name}{p.id === view?.me?.id ? <span className="text-slate-400"> (you)</span> : ""}</div>
-                <div className="text-xs text-slate-500">{p.alive ? "Alive" : `Eliminated · ${p.roleId || "role revealed"}`}</div>
+            <div key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <Avatar player={p} size="sm" />
+                <div className="min-w-0">
+                  <div className="truncate font-medium text-slate-100">{p.name}{p.id === view?.me?.id ? <span className="text-slate-400"> (you)</span> : ""}</div>
+                  <div className="text-xs text-slate-500">{p.alive ? "Alive" : `Eliminated · ${p.roleId || "role revealed"}`}</div>
+                </div>
               </div>
               <Badge tone={p.alive ? "green" : "slate"}>{p.alive ? "Alive" : "Out"}</Badge>
             </div>

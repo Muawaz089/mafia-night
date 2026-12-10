@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { Badge, Banner, Button, Card } from "../components/ui.jsx";
 import { NarratorWait, Timer, useCountdown } from "../components/Timer.jsx";
+import Avatar from "../components/Avatar.jsx";
+import ChatPanel from "../components/ChatPanel.jsx";
 import { CLIENT_EVENTS } from "../../../shared/events.js";
 
 export default function VoteScreen({ view, api }) {
@@ -48,9 +50,12 @@ export default function VoteScreen({ view, api }) {
                     key={p.id}
                     onClick={() => setSelected(p.id)}
                     disabled={narrating}
-                    className={`flex min-h-[56px] items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 ${isSelected ? "border-violet-400 bg-violet-950/40 text-white ring-2 ring-violet-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"}`}
+                    className={`flex min-h-[56px] items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 ${isSelected ? "border-violet-400 bg-violet-950/40 text-white ring-2 ring-violet-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"}`}
                   >
-                    <span className="font-semibold">{p.name}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Avatar player={p} size="sm" />
+                      <span className="truncate font-semibold">{p.name}</span>
+                    </span>
                     {isSelected && <Badge tone="indigo">Selected</Badge>}
                   </button>
                 );
@@ -81,15 +86,20 @@ export default function VoteScreen({ view, api }) {
         )}
       </Card>
 
-      <Card className="p-6 sm:p-8">
-        <h3 className="text-lg font-bold text-white">Voting rules</h3>
-        <ul className="mt-4 space-y-3 text-sm text-slate-300">
-          <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">You cannot vote for yourself.</li>
-          <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">Individual votes are never revealed.</li>
-          <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">Only total votes per player are shown after voting.</li>
-          <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">A tie means nobody is eliminated.</li>
-        </ul>
-      </Card>
+      <div className="space-y-6">
+        <Card className="p-6 sm:p-8">
+          <h3 className="text-lg font-bold text-white">Voting rules</h3>
+          <ul className="mt-4 space-y-3 text-sm text-slate-300">
+            <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">You cannot vote for yourself.</li>
+            <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">Individual votes are never revealed.</li>
+            <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">Only total votes per player are shown after voting.</li>
+            <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">A tie means nobody is eliminated.</li>
+            <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">Day chat stays open while votes are being cast.</li>
+          </ul>
+        </Card>
+
+        <ChatPanel view={view} api={api} sendChannel="public" channels={["public"]} />
+      </div>
     </div>
   );
 }

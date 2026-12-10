@@ -3,7 +3,7 @@ import { CLIENT_EVENTS, SERVER_EVENTS, PHASES } from "../../shared/events.js";
 import { ROLE_IDS } from "../../server/engine/roles.js";
 
 export class BotClient {
-  constructor({ url, name, logger = null, autoPlay = true, autoAckNarration = true }) {
+  constructor({ url, name, logger = null, autoPlay = true, autoAckNarration = true, autoReady = true }) {
     this.url = url;
     this.name = name;
     this.logger = logger;
@@ -18,6 +18,7 @@ export class BotClient {
     this._connected = false;
     this.autoPlay = autoPlay;
     this.autoAckNarration = autoAckNarration;
+    this.autoReady = autoReady;
   }
 
   async connect() {
@@ -68,12 +69,14 @@ export class BotClient {
   async createRoom({ edition = "simple", settings = {} } = {}) {
     const res = await this.emitAck(CLIENT_EVENTS.ROOM_CREATE, { name: this.name, edition, settings });
     this._applyJoinRes(res);
+    await this._autoReady();
     return res;
   }
 
   async joinRoom(code) {
     const res = await this.emitAck(CLIENT_EVENTS.ROOM_JOIN, { code, name: this.name });
     this._applyJoinRes(res);
+    await this._autoReady();
     return res;
   }
 
@@ -84,7 +87,19 @@ export class BotClient {
       rejoinToken: this.rejoinToken,
     });
     this._applyJoinRes(res);
+    await this._autoReady();
     return res;
+  }
+
+  async setReady(ready = true) {
+    return this.emitAck(CLIENT_EVENTS.ROOM_READY, { ready });
+  }
+
+  async _autoReady() {
+    if (!this.autoReady) return;
+    if (this.latestView?.phase !== PHASES.LOBBY) return;
+    if (this.latestView?.me?.ready) return;
+    await this.setReady(true).catch(() => {});
   }
 
   async startGame() {
@@ -129,6 +144,11 @@ export class BotClient {
     if (!view || !view.me) return;
     const me = view.me;
     const phase = view.phase;
+
+    if (phase === PHASES.LOBBY) {
+      if (this.autoReady && !me.ready) await this._autoReady();
+      return;
+    }
 
     if (phase === PHASES.ROLE_REVEAL) {
       // Confirm role (idempotent on server)
@@ -176,30 +196,27 @@ export class BotClient {
 
   _pickMafiaTarget(view) {
     const meId = view.me.id;
-    const candidates = view.players.filter(
-      (p) => p.alive && p.id !== meId && p.id !== view.night?.partner?.id
+    // Join order (view.players) is stable; targeting the first living non-mafia
+    // concentrates kills so games finish quickly in tests.
+    return (
+      view.players.find(
+        (p) => p.alive && p.id !== meId && p.id !== view.night?.partner?.id
+      ) || null
     );
-    // Prefer non-mafia partner already excluded; avoid targeting revealed dead etc. (alive only)
-    // Pick deterministically: first by id to keep tests stable-ish.
-    candidates.sort((a, b) => a.id.localeCompare(b.id));
-    return candidates[0] || null;
   }
 
   _pickDoctorTarget(view) {
-    // Save self if alive, otherwise first alive.
+    // Save self if alive, otherwise first alive in join order.
     const me = view.players.find((p) => p.id === view.me.id);
     if (me && me.alive) return me;
-    const alive = view.players.filter((p) => p.alive);
-    alive.sort((a, b) => a.id.localeCompare(b.id));
-    return alive[0] || null;
+    return view.players.find((p) => p.alive) || null;
   }
 
   _pickVoteTarget(view) {
     const meId = view.me.id;
-    const candidates = view.players.filter((p) => p.alive && p.id !== meId);
-    candidates.sort((a, b) => a.id.localeCompare(b.id));
-    // Deterministic: vote first candidate. This ensures progress.
-    return candidates[0] || null;
+    // Join order is stable; everyone converges on the first living player,
+    // so votes rarely tie and test games finish quickly.
+    return view.players.find((p) => p.alive && p.id !== meId) || null;
   }
 }
 

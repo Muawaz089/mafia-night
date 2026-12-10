@@ -51,7 +51,7 @@ describe("game flow / state machine", () => {
   });
 
   it("mafia cannot target self or partner", () => {
-    let g = confirmAll(startedGame(7, EDITIONS.SIMPLE)); // 2 mafia
+    let g = confirmAll(startedGame(8, EDITIONS.SIMPLE)); // 2 mafia
     const mafia = playersByRole(g, ROLE_IDS.MAFIA);
     expect(mafia).toHaveLength(2);
 
@@ -80,7 +80,7 @@ describe("game flow / state machine", () => {
   });
 
   it("mafia cannot change selection after lock", () => {
-    let g = confirmAll(startedGame(7, EDITIONS.SIMPLE)); // 2 mafia so phase stays in NIGHT_MAFIA
+    let g = confirmAll(startedGame(8, EDITIONS.SIMPLE)); // 2 mafia so phase stays in NIGHT_MAFIA
     const mafia = playersByRole(g, ROLE_IDS.MAFIA);
     const civs = playersByRole(g, ROLE_IDS.CIVILIAN);
     g = applyAction(g, { type: ACTIONS.NIGHT_SELECT, playerId: mafia[0].id, targetId: civs[0].id }).value;
@@ -280,7 +280,7 @@ describe("game flow / state machine", () => {
   });
 
   it("§8.2 (engine flow) both mafia pick grandma -> both removed -> town wins at dawn", () => {
-    let g = confirmAll(startedGame(7, EDITIONS.GRANDMA)); // 2 mafia, 1 doctor, 1 grandma, 3 civs
+    let g = confirmAll(startedGame(8, EDITIONS.GRANDMA)); // 2 mafia, 1 doctor, 1 grandma, 4 civs
     const mafias = playersByRole(g, ROLE_IDS.MAFIA);
     const grandma = playersByRole(g, ROLE_IDS.GRANDMA)[0];
     g = applyAction(g, { type: ACTIONS.NIGHT_SELECT, playerId: mafias[0].id, targetId: grandma.id }).value;

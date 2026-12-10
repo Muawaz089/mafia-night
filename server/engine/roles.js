@@ -12,8 +12,10 @@ export const ROLES = Object.freeze({
     id: ROLE_IDS.MAFIA,
     team: TEAMS.MAFIA,
     nightPhase: PHASES.NIGHT_MAFIA,
-    // Formula: 1 Mafia for <= 6 players, otherwise 2 (supports dev min 3).
-    count: (_edition, n) => (n <= 6 ? 1 : 2),
+    // Balance tuning: 1 Mafia for 6-7 players, otherwise 2 (supports dev min 3).
+    // The old 7-player two-Mafia game measured ~95% Mafia wins because of two
+    // kills per night; moving the threshold to 8 cut that to ~61%.
+    count: (_edition, n) => (n <= 7 ? 1 : 2),
   }),
   [ROLE_IDS.DOCTOR]: Object.freeze({
     id: ROLE_IDS.DOCTOR,

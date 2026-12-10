@@ -11,7 +11,7 @@ const ROLE_ROWS = [
     id: "mafia",
     team: "Mafia",
     tone: "red",
-    summary: "1 Mafia at 6 players, 2 Mafia at 7 or more.",
+    summary: "1 Mafia at 6-7 players, 2 Mafia at 8 or more.",
     detail: "Each night every living Mafia picks a target and locks the kill. Mafia cannot target themselves or their partner.",
   },
   {
@@ -40,7 +40,7 @@ const ROLE_ROWS = [
 export function roleCounts(playerCount = 0, edition = "simple") {
   const n = Number(playerCount) || 0;
   if (n <= 0) return null;
-  const mafia = n <= 6 ? 1 : 2;
+  const mafia = n <= 7 ? 1 : 2;
   const doctor = 1;
   const grandma = edition === "grandma" ? 1 : 0;
   return { mafia, doctor, grandma, civilian: Math.max(0, n - mafia - doctor - grandma) };

@@ -29,11 +29,11 @@ Requirements Document.
 | Real-time | Socket.IO | Raw WebSocket, Colyseus, Firebase or Supabase Realtime | Rooms, automatic reconnection and acknowledgements are built in. Colyseus is a full game framework but more to learn. Firebase-style setups put logic on clients, which cannot keep roles secret |
 | Front end | React + Vite + Tailwind CSS | Plain HTML and JS, Svelte, Unity or Godot | The screen is a function of the game phase, which React models well. Tailwind speeds up mobile layout. Game engines are overkill for a social card game |
 | Language | JavaScript first, TypeScript optional | TypeScript from day one | Shared types for state and events catch bugs early, so adopt TypeScript once comfortable |
-| State | In-memory Map of rooms | Redis, SQLite | Games last minutes. Add Redis only for several servers or surviving restarts |
+| State | In-memory Map of rooms + debounced JSON snapshot | Redis, SQLite | Games last minutes. The snapshot restores rooms after a restart without adding a dependency; add Redis for several servers |
 | Narration | Pre-recorded clips, browser text-to-speech as fallback | Cloud text-to-speech | Clips sound better, work offline and can use Urdu or Punjabi voices. Browser voices vary by device |
 | Testing | Vitest or Jest plus Socket.IO bot clients | Manual testing only | Bots play thousands of games to find crashes and measure balance |
 | Hosting | Laptop on the local network first, cloud later | Cloud from the start | Free and fast. Cloud hosts such as Render, Railway or Fly.io can follow (check current free-tier terms) |
-| Delivery | Mobile web page | Native apps | No install, so classmates just open a link. The Screen Wake Lock API keeps phones awake on most modern browsers |
+| Delivery | Installable PWA | Native apps | No app store, so classmates just open a link. A manifest and service worker allow "Add to Home Screen"; the Screen Wake Lock API keeps devices awake on most modern browsers |
 
 ## 3. System overview
 
@@ -46,12 +46,14 @@ Requirements Document.
    +--------------------------------------+
    |  Node.js + Express                   |
    |   Socket.IO gateway (validates)      |
-   |   Room manager (join, rejoin)        |
+   |   Room manager (join, rejoin)         |
+   |   Ready gate + bot controller        |
    |   Timer service                      |
    |   Game engine (pure rules)           |
    |   View projector (per-player state)  |
    +--------------------------------------+
-        In-memory rooms (Redis later, if needed)
+        In-memory rooms + JSON snapshot
+        (Redis later, if needed)
 ```
 
 The shared device is optional. It is a laptop or TV showing public events and playing the
@@ -63,9 +65,10 @@ narration. Without it, the room creator's phone plays the narration.
 mafia-night/
   server/
     index.js            Express and Socket.IO setup
-    rooms.js            Room registry, join, rejoin, cleanup
+    rooms.js            Room registry, join, rejoin, ready gate, bots, cleanup
+    persistence.js      Debounced atomic JSON room snapshot
     timers.js           Server-side phase timers
-    views.js            Per-player state projection
+    views.js            Per-player and public-display state projection
     engine/
       game.js           Phase state machine (pure)
       roles.js          Role definitions (data)
@@ -73,9 +76,10 @@ mafia-night/
       resolveNight.js   Night resolution pipeline
       winCheck.js       Win conditions
   client/
-    src/screens/        One component per phase
+    src/screens/        One component per phase, plus DisplayScreen
     src/audio/          Narration clips and player
     src/socket.js       Connection and rejoin logic
+    public/             PWA manifest, service worker, icons
   shared/
     events.js           Event names and payload shapes
   tests/
@@ -90,13 +94,13 @@ met.
 
 | Phase | What happens | Moves on when |
 |---|---|---|
-| LOBBY | Players join; creator sets edition and timers | Creator starts with 6 to 15 players |
+| LOBBY | Players join and ready up; creator sets edition, timers, bots and display link | Every human is ready and the creator starts with 6 to 15 players |
 | ROLE_REVEAL | Roles dealt; each phone shows only its own role | Everyone confirmed or timeout |
 | NIGHT_MAFIA | Mafia select targets and press Kill | All locked or timer ends |
 | NIGHT_DOCTOR | Doctor selects a save (skipped if the Doctor is dead) | Locked or timer ends |
 | DAWN | Resolve the night, announce results, win check | Announcements shown |
 | DISCUSSION | Face-to-face talk plus living-player day chat, with a timer | Timer ends or creator skips |
-| VOTE | Secret votes from living players | Everyone voted or timer ends |
+| VOTE | Secret votes from living players; day chat stays open | Everyone voted or timer ends |
 | VOTE_RESULT | Brief suspense, then totals, elimination, win check | Results shown, then back to NIGHT_MAFIA |
 | GAME_OVER | Winner, all roles, night log | Creator restarts or closes the room |
 
@@ -110,9 +114,11 @@ Game = {
   night: { kills: [Kill], save: Save | null },
   votes: { [voterId]: targetId | null },
   log: [Event],
-  settings: { mafiaSecs, doctorSecs, discussionSecs, voteSecs }
+  settings: { mafiaSecs, doctorSecs, discussionSecs, voteSecs,
+              revealOnElimination, botSpeed }
 }
-Player = { id, name, roleId, alive, connected, rejoinToken }
+Player = { id, name, roleId, alive, connected, isBot, ready, rejoinToken,
+           avatar, color }
 Kill   = { mafiaId, targetId | null, locked }
 Save   = { doctorId, targetId }
 Room = {
@@ -120,7 +126,7 @@ Room = {
   chat: [ChatMessage],
   standings: { games, townWins, mafiaWins, players: { [id]: Standing } }
 }
-ChatMessage = { id, at, channel, fromId, fromName, text }
+ChatMessage = { id, at, channel, fromId, fromName, avatar, color, text }
               // channel is assigned by the server: 'public' | 'spectator'
 Standing    = { id, name, games, wins, survived }
 RoleDef = {
@@ -128,7 +134,7 @@ RoleDef = {
                                  // 'grandma'
   team,                          // 'mafia' | 'town'
   nightPhase,                    // 'NIGHT_MAFIA' | 'NIGHT_DOCTOR' | null
-  appliesTo: (edition, n) => count of this role
+  count: (edition, n) => number of this role
 }
 Event = Eliminated | AttackedButSaved | MafiaRemoved | NobodyDied
       | VoteResult | GameOver
@@ -172,16 +178,20 @@ and eliminates nobody on a tie. checkWin runs after resolveNight and after each 
 
 | Event | Payload | Who | Valid when |
 |---|---|---|---|
-| room:create | name | anyone | always |
-| room:join | code, name | anyone | LOBBY |
+| room:create | name, profile | anyone | always |
+| room:join | code, name, profile | anyone | LOBBY |
 | room:rejoin | code, rejoinToken | returning player | any phase |
-| room:settings | edition, timers | room creator | LOBBY |
-| game:start | none | room creator | LOBBY, 6 to 15 players |
+| room:watch | code | public display | any phase |
+| room:ready | ready | living human player | LOBBY |
+| room:settings | edition, timers, options | room creator | LOBBY |
+| game:start | none | room creator | LOBBY, 6 to 15 players, all humans ready |
+| host:add_bot, host:remove_bot, host:fill_bots | varies | room creator | LOBBY |
+| profile:update | profile | any player | LOBBY |
 | night:select | targetId | living Mafia | NIGHT_MAFIA, not locked |
 | night:lock | none | living Mafia | NIGHT_MAFIA |
 | night:save | targetId | living Doctor | NIGHT_DOCTOR |
 | vote:cast | targetId or null | living player | VOTE |
-| chat:send | text | living player | DISCUSSION (public channel) |
+| chat:send | text | living player | DISCUSSION or VOTE (public channel) |
 | chat:send | text | eliminated player | any non-LOBBY phase (spectator channel) |
 | narrator:done | cue, phase | room creator | narration active |
 | host:pause, host:skip, host:kick | varies | room creator | as appropriate |
@@ -190,8 +200,8 @@ and eliminates nobody on a tie. checkWin runs after resolveNight and after each 
 
 | Event | Purpose |
 |---|---|
-| state:update | The player's personalised view of the whole game |
-| narrator:cue | Which narration clip the shared device should play |
+| state:update | The player's personalised view, or the public display view for watchers |
+| narrator:cue | Which narration clip the creator's device should play |
 | announce | Dawn or vote results to display |
 | game:over | Winner, all roles, full log |
 | error | Rejected action with a reason code |
@@ -214,6 +224,7 @@ legal target and not already locked. Anything else is rejected.
 | Day chat messages | Living players and eliminated spectators |
 | Dead chat messages | Eliminated spectators only (never living players, until GAME_OVER) |
 | Cross-round standings (games, team wins, per-player wins/survivals) | Everyone |
+| Public display view (phase, timer, names, announcements, vote totals, reveal-on-elimination cards) | Display watchers (read-only), never dead chat or hidden roles |
 | Other living players' roles, night actions and individual votes | Nobody |
 
 ## 9. Timers and reliability
@@ -225,6 +236,12 @@ If the room creator disconnects, creator powers pass to the next connected playe
 A disconnected player's night action follows the normal timer rules, so nobody can
 stall the game.
 Empty or idle rooms are deleted after about 30 minutes.
+
+Room state is snapshotted to `.data/rooms.json` (500 ms debounce, atomic rename,
+mode `0600`). On boot the server reloads it and re-arms phase timers; disconnected
+humans are restored as disconnected and can rejoin with their token. Persistence is
+disabled under `NODE_ENV=test`, can be disabled with `PERSIST_ROOMS=0`, and the path is
+configurable with `ROOMS_FILE`.
 
 ## 10. Narration and audio
 
@@ -239,12 +256,14 @@ This leaks nothing because dead roles are public.
 
 ## 11. Screens
 
-Home (create or join), Lobby (series standings, narration controls), Role reveal (hold to
-reveal), Night: Mafia (player list, partner's selection, Kill), Night: Doctor, Night:
-Sleeping (neutral dark screen), Dawn announcements, Discussion (timer, living players and
-day chat), Vote, Vote result (suspense then totals), Game over (roles, log and room
-standings), and Spectator (eliminated players, public events and dead chat). A first-visit
-tutorial overlay and a persistent Rules dialog are available from every screen.
+Home (create or join, avatar picker), Lobby (ready bar, bots, series standings, narration
+controls, display link), Role reveal (hold to reveal), Night: Mafia (player list, partner's
+selection, Kill), Night: Doctor, Night: Sleeping (neutral dark screen), Dawn announcements,
+Discussion (timer, living players and day chat), Vote (chat stays open), Vote result
+(suspense then totals), Game over (confetti, roles, log, recap sharing and room standings),
+Spectator (eliminated players, public events and dead chat), and a read-only Display screen
+for a TV/projector. A first-visit tutorial overlay and a persistent Rules dialog are
+available from every screen.
 
 ## 12. Security and fairness
 

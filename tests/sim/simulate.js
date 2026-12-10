@@ -17,7 +17,7 @@ export function simulateSingleGame({
   playerCount,
   edition = EDITIONS.SIMPLE,
   policy = "random", // "random" | "realistic"
-  variant = "baseline", // "baseline" | "mafia_at_8" | "mafia_at_8_3rd_at_13" | "two_saves_10" | "no_consec_save"
+  variant = "baseline", // "baseline" (2nd Mafia at 8+) | "mafia_at_8_3rd_at_13" | "two_saves_10" | "no_consec_save" | "one_kill_shared"
   rng = Math.random,
   maxRounds = 100,
 } = {}) {
@@ -28,7 +28,7 @@ export function simulateSingleGame({
   state = startGame(state, { minPlayers: 3, maxPlayers: 15 }).value;
 
   // Apply experimental role-count overrides if testing a balance variant
-  if (variant === "mafia_at_8" || variant === "mafia_at_8_3rd_at_13") {
+  if (variant === "mafia_at_8_3rd_at_13") {
     state = overrideRoles(state, edition, variant, rng);
   }
 
@@ -158,7 +158,6 @@ export function simulateSingleGame({
 function overrideRoles(state, edition, variant, rng) {
   const n = state.players.length;
   let mafia = 1;
-  if (variant === "mafia_at_8") mafia = n >= 8 ? 2 : 1;
   if (variant === "mafia_at_8_3rd_at_13") mafia = n >= 13 ? 3 : n >= 8 ? 2 : 1;
   const doctor = 1;
   const grandma = edition === EDITIONS.GRANDMA ? 1 : 0;
@@ -288,11 +287,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     runBatch({ gamesPerCount, edition: EDITIONS.GRANDMA, policy: "realistic", variant: "baseline" })
   );
   formatTable(
-    `Simple Edition — Variant: 2 Mafia at 8+ (realistic, ${gamesPerCount} games/count)`,
-    runBatch({ gamesPerCount, edition: EDITIONS.SIMPLE, policy: "realistic", variant: "mafia_at_8" })
-  );
-  formatTable(
-    `Simple Edition — Variant: 2 Mafia at 8+, 3 at 13+ (realistic, ${gamesPerCount} games/count)`,
+    `Simple Edition — Variant: 2 Mafia at 8+, 3 at 13+ (rejected: ${gamesPerCount} games/count)`,
     runBatch({ gamesPerCount, edition: EDITIONS.SIMPLE, policy: "realistic", variant: "mafia_at_8_3rd_at_13" })
   );
   formatTable(

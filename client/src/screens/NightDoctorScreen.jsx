@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Badge, Banner, Button, Card } from "../components/ui.jsx";
 import { NarratorWait, Timer, useCountdown } from "../components/Timer.jsx";
+import Avatar from "../components/Avatar.jsx";
 import { CLIENT_EVENTS } from "../../../shared/events.js";
 
 export default function NightDoctorScreen({ view, api }) {
@@ -45,11 +46,14 @@ export default function NightDoctorScreen({ view, api }) {
                 key={p.id}
                 onClick={() => save(p.id)}
                 disabled={busy !== "" || narrating}
-                className={`flex min-h-[56px] items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed ${selected ? "border-emerald-400 bg-emerald-950/40 text-white ring-2 ring-emerald-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"}`}
+                className={`flex min-h-[56px] items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed ${selected ? "border-emerald-400 bg-emerald-950/40 text-white ring-2 ring-emerald-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"}`}
               >
-                <span className="font-semibold">
-                  {p.name}
-                  {isSelf && <span className="text-slate-400"> (you)</span>}
+                <span className="flex min-w-0 items-center gap-2">
+                  <Avatar player={p} size="sm" />
+                  <span className="truncate font-semibold">
+                    {p.name}
+                    {isSelf && <span className="text-slate-400"> (you)</span>}
+                  </span>
                 </span>
                 {selected && <Badge tone="green">Saved</Badge>}
               </button>

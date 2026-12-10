@@ -1,6 +1,18 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Card, Input, Select } from "../components/ui.jsx";
 import { RulesBody } from "../components/GameRules.jsx";
+import { AVATARS, defaultAvatar, sanitizeAvatar } from "../../../shared/profile.js";
+
+const PROFILE_KEY = "mafia-night.profile";
+
+function initialAvatar() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(PROFILE_KEY) || "{}");
+    const saved = sanitizeAvatar(stored?.avatar);
+    if (saved) return saved;
+  } catch {}
+  return defaultAvatar(String(Math.random()));
+}
 
 function initialCodeFromUrl() {
   if (typeof window === "undefined") return "";
@@ -17,7 +29,17 @@ export default function HomeScreen({ onCreate, onJoin, busy }) {
   const [code, setCode] = useState(() => initialCodeFromUrl());
   const [edition, setEdition] = useState("simple");
   const [mode, setMode] = useState("join");
+  const [avatar, setAvatar] = useState(initialAvatar);
   const nameRef = useRef(null);
+
+  function chooseAvatar(next) {
+    setAvatar(next);
+    try {
+      localStorage.setItem(PROFILE_KEY, JSON.stringify({ avatar: next }));
+    } catch {}
+  }
+
+  const profile = { avatar };
 
   useEffect(() => {
     if (code && nameRef.current) {
@@ -74,6 +96,28 @@ export default function HomeScreen({ onCreate, onJoin, busy }) {
               autoComplete="nickname"
             />
 
+            <div>
+              <div className="mb-1.5 text-sm font-medium text-slate-300">Your avatar</div>
+              <div className="flex flex-wrap gap-1.5">
+                {AVATARS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => chooseAvatar(emoji)}
+                    aria-label={`Choose avatar ${emoji}`}
+                    aria-pressed={avatar === emoji}
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl border text-lg transition ${
+                      avatar === emoji
+                        ? "border-brass bg-brass/15 ring-2 ring-brass/40"
+                        : "border-slate-800 bg-slate-950/40 hover:bg-slate-900"
+                    }`}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {mode === "join" ? (
               <>
                 <Input
@@ -82,14 +126,14 @@ export default function HomeScreen({ onCreate, onJoin, busy }) {
                   maxLength={8}
                   value={code}
                   onChange={(e) => setCode(e.target.value.toUpperCase())}
-                  onKeyDown={(e) => { if (e.key === "Enter" && nameOk && codeOk && !busy) onJoin({ name: name.trim(), code }); }}
+                  onKeyDown={(e) => { if (e.key === "Enter" && nameOk && codeOk && !busy) onJoin({ name: name.trim(), code, profile }); }}
                   autoCapitalize="characters"
                   spellCheck={false}
                 />
                 <Button
                   className="w-full"
                   disabled={!nameOk || !codeOk || busy}
-                  onClick={() => onJoin({ name: name.trim(), code })}
+                  onClick={() => onJoin({ name: name.trim(), code, profile })}
                 >
                   {busy ? "Joining..." : "Join game"}
                 </Button>
@@ -103,7 +147,7 @@ export default function HomeScreen({ onCreate, onJoin, busy }) {
                 <Button
                   className="w-full"
                   disabled={!nameOk || busy}
-                  onClick={() => onCreate({ name: name.trim(), edition })}
+                  onClick={() => onCreate({ name: name.trim(), edition, profile })}
                 >
                   {busy ? "Creating..." : "Create room"}
                 </Button>

@@ -8,7 +8,9 @@ import { HostControls } from "./components/HostControls.jsx";
 import { NarratorWait } from "./components/Timer.jsx";
 import { RulesDialog, WinConditionsBar } from "./components/GameRules.jsx";
 import TutorialDialog, { hasSeenTutorial } from "./components/Tutorial.jsx";
+import useWakeLock from "./hooks/useWakeLock.js";
 import HomeScreen from "./screens/HomeScreen.jsx";
+import DisplayScreen from "./screens/DisplayScreen.jsx";
 import LobbyScreen from "./screens/LobbyScreen.jsx";
 import RoleRevealScreen from "./screens/RoleRevealScreen.jsx";
 import NightMafiaScreen from "./screens/NightMafiaScreen.jsx";
@@ -21,6 +23,18 @@ import VoteResultScreen from "./screens/VoteResultScreen.jsx";
 import GameOverScreen from "./screens/GameOverScreen.jsx";
 import SpectatorScreen from "./screens/SpectatorScreen.jsx";
 
+function initialDisplayCode() {
+  if (typeof window === "undefined") return "";
+  try {
+    return (new URLSearchParams(window.location.search).get("display") || "")
+      .trim()
+      .toUpperCase()
+      .slice(0, 8);
+  } catch {
+    return "";
+  }
+}
+
 export default function App() {
   const socketRef = useRef(null);
   const viewRef = useRef(null);
@@ -28,12 +42,20 @@ export default function App() {
   const [joining, setJoining] = useState(false);
   const [session, setSession] = useState(() => loadSession());
   const [view, setView] = useState(null);
+  const [displayCode] = useState(initialDisplayCode);
+  const [displayView, setDisplayView] = useState(null);
+  const [displayError, setDisplayError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [rulesOpen, setRulesOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(() => !hasSeenTutorial());
 
   viewRef.current = view;
+
+  const wakeLockActive =
+    !!displayCode ||
+    (!!view && view.phase !== PHASES.LOBBY && view.phase !== PHASES.GAME_OVER);
+  useWakeLock(wakeLockActive);
 
   const socket = useMemo(() => {
     const s = createSocket();
@@ -45,6 +67,17 @@ export default function App() {
     function onConnect() {
       setConnected(true);
       setError("");
+      if (displayCode) {
+        socket.emit(CLIENT_EVENTS.ROOM_WATCH, { code: displayCode }, (res) => {
+          if (res?.ok) {
+            setDisplayError("");
+            if (res.view) setDisplayView(res.view);
+          } else {
+            setDisplayError(res?.error?.message || "Could not open the display for that room.");
+          }
+        });
+        return;
+      }
       const sess = loadSession();
       if (sess?.code && sess?.playerId && sess?.rejoinToken) {
         socket.emit(
@@ -70,6 +103,11 @@ export default function App() {
       setConnected(false);
     }
     function onStateUpdate(nextView) {
+      if (displayCode) {
+        setDisplayView(nextView);
+        setDisplayError("");
+        return;
+      }
       setView(nextView);
       setError("");
       if (nextView?.phase === PHASES.LOBBY || nextView?.phase === PHASES.GAME_OVER) {
@@ -77,6 +115,10 @@ export default function App() {
       }
     }
     function onServerError(err) {
+      if (displayCode) {
+        setDisplayError(err?.message || "Server error.");
+        return;
+      }
       setError(err?.message || "Server error.");
     }
     function onRoomKicked(payload) {
@@ -88,6 +130,7 @@ export default function App() {
       setNotice(payload?.message || "You were removed from the room.");
     }
     function onNarratorCue(payload) {
+      if (displayCode) return;
       const sess = loadSession();
       // Only the creator's device plays (and acknowledges) narration to avoid
       // leaking who acts. The ack unlocks actions for everyone exactly when
@@ -116,17 +159,17 @@ export default function App() {
       socket.off(SERVER_EVENTS.NARRATOR_CUE, onNarratorCue);
       socket.disconnect();
     };
-  }, [socket]);
+  }, [socket, displayCode]);
 
   const api = useCallback((event, payload) => emitAck(socket, event, payload), [socket]);
 
-  async function handleCreate({ name, edition }) {
+  async function handleCreate({ name, edition, profile }) {
     initAudio();
     setJoining(true);
     setError("");
     setNotice("");
     try {
-      const res = await api(CLIENT_EVENTS.ROOM_CREATE, { name, edition });
+      const res = await api(CLIENT_EVENTS.ROOM_CREATE, { name, edition, profile });
       if (!res?.ok) {
         setError(res?.error?.message || "Could not create room.");
         return;
@@ -140,12 +183,12 @@ export default function App() {
     }
   }
 
-  async function handleJoin({ name, code }) {
+  async function handleJoin({ name, code, profile }) {
     setJoining(true);
     setError("");
     setNotice("");
     try {
-      const res = await api(CLIENT_EVENTS.ROOM_JOIN, { name, code: code.trim().toUpperCase() });
+      const res = await api(CLIENT_EVENTS.ROOM_JOIN, { name, code: code.trim().toUpperCase(), profile });
       if (!res?.ok) {
         setError(res?.error?.message || "Could not join room.");
         return;
@@ -169,6 +212,17 @@ export default function App() {
   }
 
   const screen = pickScreen(view, session);
+
+  if (displayCode) {
+    return (
+      <DisplayScreen
+        view={displayView}
+        code={displayCode}
+        connected={connected}
+        error={displayError}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">

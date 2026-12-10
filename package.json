@@ -6,6 +6,8 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
+    "lint": "eslint .",
+    "format": "prettier --write .",
     "sim": "node tests/sim/simulate.js --games=2000",
     "dev": "concurrently -k \"cross-env DEV_MODE=1 node server/index.js\" \"vite\"",
     "dev:server": "cross-env DEV_MODE=1 node server/index.js",
@@ -16,10 +18,16 @@
     "start:dev": "cross-env DEV_MODE=1 node server/index.js"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-react": "^4.7.0",
     "concurrently": "^10.1.0",
     "cross-env": "^10.1.0",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
     "socket.io-client": "^4.8.4",
     "tailwindcss": "^4.3.5",
     "vite": "^6.4.6",

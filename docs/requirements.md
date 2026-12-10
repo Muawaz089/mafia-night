@@ -32,7 +32,7 @@ Non-goals for version 1
 
 | Role | Team | Night action | Notes |
 |---|---|---|---|
-| Mafia | Mafia | Select a target and press Kill | 1 Mafia for 6 players, 2 Mafia for 7 or more |
+| Mafia | Mafia | Select a target and press Kill | 1 Mafia for 6-7 players, 2 Mafia for 8 or more |
 | Doctor | Town | Save one person (anyone, including self) | Exactly 1 per game |
 | Civilian | Town | None | Fills the remaining seats |
 | Grandma | Town | None | Grandma Edition only, exactly 1. Any Mafia who targets her is removed |
@@ -44,7 +44,8 @@ Players: 6 to 15. Everyone not Mafia, Doctor or Grandma is a Civilian.
 | Players | Mafia | Doctor | Grandma Edition: Grandma | Civilians |
 |---|---|---|---|---|
 | 6 | 1 | 1 | 1 | 3 (4 in Simple) |
-| 7 | 2 | 1 | 1 | 3 (4 in Simple) |
+| 7 | 1 | 1 | 1 | 4 (5 in Simple) |
+| 8 | 2 | 1 | 1 | 4 (5 in Simple) |
 | 10 | 2 | 1 | 1 | 6 (7 in Simple) |
 | 15 | 2 | 1 | 1 | 11 (12 in Simple) |
 
@@ -73,7 +74,7 @@ All night actions resolve at once, in this order:
 ### 4.6 Day
 
 - Discussion: face to face, with a timer. Living players also have a text day chat that everyone alive can read.
-- Voting: every living player votes for one living player other than themselves (abstaining is allowed). Individual votes are never revealed. After everyone has voted or the timer ends, only the total votes each player received are shown. The client briefly builds suspense before revealing the totals.
+- Voting: every living player votes for one living player other than themselves (abstaining is allowed). Individual votes are never revealed. After everyone has voted or the timer ends, only the total votes each player received are shown. The client briefly builds suspense before revealing the totals. Living players can keep using the day chat during voting.
 - The player with the most votes is eliminated and their card is shown. A tie means nobody is eliminated.
 ### 4.7 Win conditions
 
@@ -116,11 +117,18 @@ They cannot act or vote. They see public information only. The role of an elimin
 | FR-25 | Room standings accumulate games, Town/Mafia wins and per-player results across rounds | Should |
 | FR-26 | Narration device can adjust volume, speaking rate and voice | Could |
 | FR-27 | Vote totals are revealed after a short suspense beat | Could |
+| FR-28 | Every human player, including the creator, must press Ready before the creator can start; bots are always ready | Must |
+| FR-29 | A read-only public display (`?display=CODE`) shows phase, timer, players, public announcements and vote totals; it never receives hidden roles or dead chat and never plays narration | Should |
+| FR-30 | The creator can add, remove or fill with bots in any mode; bots auto-ready and act using public information only | Should |
+| FR-31 | The app is installable as a PWA, and the creator's device keeps the screen awake when the Wake Lock API is available | Could |
+| FR-32 | Players can pick an avatar (and matching colour) that is shown in the lobby, chat, votes and recap | Could |
+| FR-33 | Living players can chat during both Discussion and Voting | Should |
+| FR-34 | Active rooms survive a server restart through a debounced JSON snapshot | Should |
 
 ## 6. Non-functional requirements
 
 - Responsiveness: actions appear on all devices within about 1 second on a local network.
-- Capacity: one server runs several rooms at once, each up to 15 players.
+- Capacity: one server runs several rooms at once, each up to 15 players. Room snapshots are single-writer, so run one server instance per data file.
 - Mobile first: works at 360 px width, large tap targets, dark theme at night.
 - Compatibility: current Chrome and Safari on Android and iOS.
 - Fairness and security: the server is the single authority. It never sends hidden information to a player who should not have it, and it validates every action by phase, role, alive status and target.
@@ -134,7 +142,7 @@ They cannot act or vote. They see public information only. The role of an elimin
 |---|---|---|
 | Detective | Removed | You |
 | Jester | Postponed | You |
-| Mafia count | 1 for 6 players, 2 for 7 or more | You |
+| Mafia count | 1 for 6-7 players, 2 for 8 or more | You |
 | Mafia targeting | Independent picks, partner's pick visible before Kill | You |
 | Kills per night | One per Mafia (2 Mafia means up to 2 kills) | You |
 | Both Mafia pick the same person | One attack, one death | Proposed |
@@ -150,8 +158,13 @@ They cannot act or vote. They see public information only. The role of an elimin
 | Mafia win rule | Mafia count at least equal to non-Mafia | Proposed (you delegated) |
 | Abstaining in votes | Allowed | You (confirmed) |
 | Eliminated players | See public information only, not other roles | You (confirmed) |
-| Day chat | Living players only, during discussion, visible to all living players | You |
+| Day chat | Living players only, during discussion and voting, visible to all living players | You |
 | Dead chat | Eliminated players only; server filters it out for living players | You |
+| Ready gate | Every human (including the creator) must ready up; bots auto-ready | Proposed |
+| Public display | Read-only TV/projector view of public state; no narration, no hidden information | Proposed |
+| Bots | Available in all modes, auto-ready, public-information AI, adjustable speed | Proposed |
+| Avatars | Avatar + colour chosen on the home screen and stored locally per browser | Proposed |
+| Persistence | Debounced JSON snapshot with atomic `0600` writes; disabled in tests and configurable | Proposed |
 | Narration controls | Volume, rate and voice stored on the narration device | Proposed |
 | Cross-round standings | Per-room games, team wins and per-player wins/survivals | Proposed |
 | Tutorial | First-visit guide with a header shortcut | Proposed |
@@ -180,7 +193,7 @@ Confirmed decisions:
 To watch in playtests:
 
 - Consecutive saves: the Doctor may currently save the same person every night. Revisit after playtests.
-- Balance: two kills a night, no Detective and parity wins favor Mafia. Tune with bot simulations: 2 Mafia only from 8 players, a 3rd Mafia at 13 or more, or two Doctor saves at 10 or more.
+- Balance: two kills a night, no Detective and parity wins favor Mafia. Bot simulations (`npm run sim`) showed that the old 7-player game with 2 Mafia was ~95% Mafia-favoured; moving the second Mafia to 8 players measured ~61% Mafia at 7 players and is now the production rule. A 3rd Mafia at 13+ measured ~99% Mafia wins and was rejected. Two Doctor saves at 10+ and a no-consecutive-save rule were also measured but did not meaningfully improve the large-table win rate.
 ## 10. Acceptance criteria
 
 - A full 6-player Simple game completes with no manual host intervention.

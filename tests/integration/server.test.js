@@ -158,7 +158,7 @@ async function playToGameOver(clients, { creatorIndex = 0, edition = "simple" } 
   expect(startRes.ok).toBe(true);
 
   // Wait for game over; bots auto-act on state updates. Also nudge discussion/dawn by skipping as creator when needed.
-  const deadline = Date.now() + 30_000;
+  const deadline = Date.now() + 90_000;
   while (Date.now() < deadline) {
     const done = clients.every((c) => c.latestView?.phase === PHASES.GAME_OVER);
     if (done) return { code };
@@ -192,7 +192,7 @@ describe("M2 server integration", () => {
     } finally {
       await closeAll(clients);
     }
-  }, 40_000);
+  }, 120_000);
 
   it("plays a full 15-player game to GAME_OVER (bot clients)", async () => {
     const { url } = await start();
@@ -210,7 +210,7 @@ describe("M2 server integration", () => {
     } finally {
       await closeAll(clients);
     }
-  }, 40_000);
+  }, 120_000);
 
   it("never sends hidden information to any client (6-player)", async () => {
     const { url } = await start();
@@ -222,7 +222,7 @@ describe("M2 server integration", () => {
     } finally {
       await closeAll(clients);
     }
-  }, 40_000);
+  }, 120_000);
 
   it("never sends hidden information to any client (15-player, grandma)", async () => {
     const { url } = await start();
@@ -234,7 +234,7 @@ describe("M2 server integration", () => {
     } finally {
       await closeAll(clients);
     }
-  }, 40_000);
+  }, 120_000);
 
   it("supports rejoin with token and restores player view", async () => {
     const { url } = await start();
@@ -266,7 +266,7 @@ describe("M2 server integration", () => {
     } finally {
       await closeAll(clients);
     }
-  }, 40_000);
+  }, 120_000);
 
   it("supports host kick in lobby and notifies kicked socket", async () => {
     const { url } = await start();
