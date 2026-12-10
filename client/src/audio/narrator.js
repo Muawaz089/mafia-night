@@ -1,29 +1,14 @@
 import { PHASES } from "../../../shared/events.js";
+import { NARRATION_TEXT } from "../../../shared/narration.js";
+
+export { NARRATION_TEXT };
 
 const ENABLED_KEY = "mafia-night.narration";
+const SETTINGS_KEY = "mafia-night.narration.settings";
+const DEFAULT_SETTINGS = Object.freeze({ enabled: true, volume: 1, rate: 0.98, voiceName: "" });
 // A short, silent PCM clip primes the same media element used by the cues.
 const SILENT_CLIP = "data:audio/wav;base64,UklGRmQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YUAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
 
-export const NARRATION_TEXT = Object.freeze({
-  night_start: "Night falls. Everyone close your eyes.",
-  mafia_wake: "Mafia, wake up and choose your target.",
-  mafia_sleep: "Mafia, close your eyes.",
-  doctor_wake: "Doctor, wake up and choose someone to save.",
-  doctor_sleep: "Doctor, close your eyes.",
-  dawn: "Dawn breaks. Everyone wake up.",
-  vote_start: "Discussion is over. Cast your secret vote.",
-  // Generic result clips used when neither server speech nor browser speech
-  // is available. The dynamic report normally says the real player names.
-  night_report_saved: "A player was attacked, but the doctor saved them.",
-  night_report_killed: "A player was attacked and eliminated.",
-  night_report_nobody: "Nobody died last night.",
-  night_report_mafia_caught: "The mafia attacked Grandma, but Grandma caught them. The mafia was removed, and the target lives.",
-  vote_report_eliminated: "The town voted to eliminate a player.",
-  vote_report_tied: "The vote was tied. Nobody was eliminated.",
-  vote_report_no_elimination: "Nobody was eliminated.",
-  game_over_town: "All the mafia have been caught. Town wins.",
-  game_over_mafia: "The mafia has eliminated the whole town. Mafia wins.",
-});
 
 const PUBLIC_CUES = new Set(["dawn", "vote_start", "night_report", "vote_report"]);
 
@@ -34,7 +19,6 @@ export function isPublicNarrationCue(cue) {
 let audioUnlocked = false;
 let audioPlayer = null;
 let audioContext = null;
-let narrationEnabled;
 let cancelCurrentAudio = null;
 let cancelCurrentSpeech = null;
 let speechEngineFailedAt = 0;
@@ -42,25 +26,69 @@ const queue = [];
 let playing = false;
 let drainToken = 0;
 
-export function isNarrationEnabled() {
-  if (narrationEnabled !== undefined) return narrationEnabled;
-  if (typeof window === "undefined") return true;
+function clamp(value, min, max) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return min;
+  return Math.min(max, Math.max(min, n));
+}
+
+export function getNarrationSettings() {
+  let enabled = DEFAULT_SETTINGS.enabled;
+  let stored = {};
   try {
-    const val = window.localStorage.getItem(ENABLED_KEY);
-    return val !== "false";
-  } catch {
-    return true;
-  }
+    const rawEnabled = localStorage.getItem(ENABLED_KEY);
+    if (rawEnabled !== null) enabled = rawEnabled !== "false";
+    stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") || {};
+  } catch {}
+  return {
+    enabled,
+    volume: clamp(stored.volume ?? DEFAULT_SETTINGS.volume, 0, 1),
+    rate: clamp(stored.rate ?? DEFAULT_SETTINGS.rate, 0.5, 1.5),
+    voiceName: typeof stored.voiceName === "string" ? stored.voiceName : "",
+  };
+}
+
+export function setNarrationSettings(patch = {}) {
+  const current = getNarrationSettings();
+  const next = {
+    ...current,
+    ...patch,
+    volume: clamp(patch.volume ?? current.volume, 0, 1),
+    rate: clamp(patch.rate ?? current.rate, 0.5, 1.5),
+    voiceName:
+      patch.voiceName !== undefined
+        ? String(patch.voiceName || "")
+        : current.voiceName,
+  };
+  try {
+    localStorage.setItem(ENABLED_KEY, next.enabled ? "true" : "false");
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ volume: next.volume, rate: next.rate, voiceName: next.voiceName })
+    );
+  } catch {}
+  if (!next.enabled) stopNarration();
+  return next;
+}
+
+export function isNarrationEnabled() {
+  return getNarrationSettings().enabled;
 }
 
 export function setNarrationEnabled(enabled) {
-  narrationEnabled = enabled;
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.setItem(ENABLED_KEY, enabled ? "true" : "false");
-    } catch {}
+  setNarrationSettings({ enabled: !!enabled });
+}
+
+export function listNarrationVoices() {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
+  try {
+    return window.speechSynthesis
+      .getVoices()
+      .map((v) => ({ name: v.name, lang: v.lang }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  } catch {
+    return [];
   }
-  if (!enabled) stopNarration();
 }
 
 export function isAudioUnlocked() {
@@ -241,6 +269,7 @@ function tryPlayMedia(src) {
   return new Promise((resolve) => {
     audio.preload = "auto";
     audio.src = src;
+    audio.volume = getNarrationSettings().volume;
     let settled = false;
     let safetyTimer = null;
 
@@ -262,7 +291,6 @@ function tryPlayMedia(src) {
       }
       resolve(result);
     };
-
     cancelCurrentAudio = cancel;
     audio.onended = () => finish(true);
     audio.onerror = () => finish(false);
@@ -379,11 +407,14 @@ function speakFallback(text) {
       try {
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = "en-US";
-        utter.rate = 0.98;
+        const settings = getNarrationSettings();
+        utter.rate = settings.rate;
+        utter.volume = settings.volume;
         const voices = synth.getVoices?.() || [];
-        const voice =
-          voices.find((v) => /^en(-|_)?/i.test(v.lang) && v.localService) ||
-          voices.find((v) => /^en/i.test(v.lang));
+        const voice = settings.voiceName
+          ? voices.find((v) => v.name === settings.voiceName)
+          : voices.find((v) => /^en(-|_)?/i.test(v.lang) && v.localService) ||
+            voices.find((v) => /^en/i.test(v.lang));
         if (voice) utter.voice = voice;
 
         utter.onstart = () => {

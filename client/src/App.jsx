@@ -5,6 +5,9 @@ import { PHASES, CLIENT_EVENTS, SERVER_EVENTS } from "../../shared/events.js";
 import { initAudio, isPublicNarrationCue, playNarrationCue, setNarrationEnabled, stopNarration, syncNarration } from "./audio/narrator.js";
 import { Banner, Button, Card } from "./components/ui.jsx";
 import { HostControls } from "./components/HostControls.jsx";
+import { NarratorWait } from "./components/Timer.jsx";
+import { RulesDialog, WinConditionsBar } from "./components/GameRules.jsx";
+import TutorialDialog, { hasSeenTutorial } from "./components/Tutorial.jsx";
 import HomeScreen from "./screens/HomeScreen.jsx";
 import LobbyScreen from "./screens/LobbyScreen.jsx";
 import RoleRevealScreen from "./screens/RoleRevealScreen.jsx";
@@ -33,6 +36,8 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [publicVoice, setPublicVoice] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState("");
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(() => !hasSeenTutorial());
 
   const updateView = useCallback((next) => {
     syncNarration(viewRef.current, next);
@@ -158,6 +163,9 @@ export default function App() {
           fallbackCue: payload.fallbackCue,
           preferText: !!payload.preferText,
         }).then((result) => {
+          if (isHost) {
+            socket.emit(CLIENT_EVENTS.NARRATOR_DONE, { cue: payload.cue, phase: payload.phase });
+          }
           if (result === "unavailable" && publicVoiceRef.current && !isHost) {
             setVoiceStatus("Voice could not play. Tap Public voice to turn it off and back on.");
           }
@@ -304,6 +312,12 @@ export default function App() {
                 {publicVoice ? "Public voice on" : "Enable public voice"}
               </Button>
             )}
+            <Button variant="ghost" className="min-h-[40px] px-3 py-2 text-sm" onClick={() => setTutorialOpen(true)}>
+              How to play
+            </Button>
+            <Button variant="secondary" className="min-h-[40px] px-3 py-2 text-sm" onClick={() => setRulesOpen(true)}>
+              Rules
+            </Button>
             {session && (
               <Button variant="ghost" className="min-h-[40px] px-3 py-2 text-sm" onClick={handleLeave}>
                 Leave
@@ -311,6 +325,13 @@ export default function App() {
             )}
           </div>
         </header>
+
+        <WinConditionsBar onOpenRules={() => setRulesOpen(true)} className="mb-4" />
+        {view?.narrationEndsAt && (
+          <div className="mb-4">
+            <NarratorWait view={view} />
+          </div>
+        )}
 
         {error && <Banner tone="error" className="mb-4">{error}</Banner>}
         {notice && !error && <Banner tone="info" className="mb-4">{notice}</Banner>}
@@ -346,6 +367,9 @@ export default function App() {
           Keep this tab open. If you refresh, you will rejoin automatically.
         </footer>
       </div>
+
+      <RulesDialog open={rulesOpen} onClose={() => setRulesOpen(false)} view={view} />
+      <TutorialDialog open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
     </div>
   );
 }
@@ -379,6 +403,7 @@ function pickScreen(view, restoring) {
 
   const nightPhase = phase === PHASES.NIGHT_MAFIA || phase === PHASES.NIGHT_DOCTOR;
   if (nightPhase) {
+    if (me && !me.alive) return "SPECTATOR";
     if (view.night?.canAct && me?.alive) {
       if (phase === PHASES.NIGHT_MAFIA) return "NIGHT_MAFIA";
       if (phase === PHASES.NIGHT_DOCTOR) return "NIGHT_DOCTOR";

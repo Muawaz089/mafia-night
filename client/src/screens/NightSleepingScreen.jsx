@@ -1,5 +1,5 @@
 import React from "react";
-import { Timer } from "../components/Timer.jsx";
+import { NarratorWait, Timer } from "../components/Timer.jsx";
 
 export default function NightSleepingScreen({ view }) {
   return (
@@ -11,6 +11,7 @@ export default function NightSleepingScreen({ view }) {
           <h2>Eyes closed</h2>
           <p>Set your screen down and listen for the next cue.</p>
           <Timer phaseEndsAt={view.phaseEndsAt} paused={view.paused} />
+          <NarratorWait view={view} className="mt-4" />
         </div>
       </section>
     </div>

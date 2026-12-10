@@ -6,6 +6,7 @@ import {
   narratorCuesForTransition,
   splitForSpeech,
 } from "../../server/rooms.js";
+import { estimateNarrationMs } from "../../shared/narration.js";
 
 describe("narratorCuesForTransition", () => {
   it("emits no cues when phase does not change (e.g. night:select)", () => {
@@ -149,5 +150,19 @@ describe("buildNarrationReport", () => {
     const chunks = splitForSpeech("A".repeat(180) + ". " + "B".repeat(180) + ".");
     expect(chunks.length).toBeGreaterThan(1);
     expect(chunks.every((c) => c.length <= 190)).toBe(true);
+  });
+});
+
+describe("estimateNarrationMs", () => {
+  it("returns 0 for an empty cue list", () => {
+    expect(estimateNarrationMs([])).toBe(0);
+    expect(estimateNarrationMs()).toBe(0);
+  });
+
+  it("returns a positive fallback duration per cue and sums cues", () => {
+    const one = estimateNarrationMs(["dawn"]);
+    const two = estimateNarrationMs(["mafia_sleep", "dawn"]);
+    expect(one).toBeGreaterThan(0);
+    expect(two).toBeGreaterThan(one);
   });
 });

@@ -22,6 +22,8 @@ export function defaultSettings() {
     doctorSecs: 30,
     discussionSecs: 120,
     voteSecs: 45,
+    revealOnElimination: true,
+    botSpeed: "normal", // slow | normal | fast
   };
 }
 
@@ -48,7 +50,7 @@ export function createGame({ code, edition = EDITIONS.SIMPLE, settings = {} }) {
   });
 }
 
-export function addPlayer(game, { id, name }) {
+export function addPlayer(game, { id, name, isBot, connected }) {
   if (game.phase !== PHASES.LOBBY) {
     return err("INVALID_PHASE", "Players can only join during lobby.");
   }
@@ -69,7 +71,7 @@ export function addPlayer(game, { id, name }) {
   if (game.players.length >= maxPlayers) {
     return err("ROOM_FULL", "Room is full.");
   }
-  const player = { id, name: name.trim(), roleId: null, alive: true };
+  const player = { id, name: name.trim(), roleId: null, alive: true, connected: !!connected, isBot: !!isBot };
   return ok({ ...game, players: [...game.players, player] });
 }
 

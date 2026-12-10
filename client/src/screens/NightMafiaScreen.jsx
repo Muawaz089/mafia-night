@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Badge, Banner, Button, Card } from "../components/ui.jsx";
-import { Timer } from "../components/Timer.jsx";
+import { NarratorWait, Timer, useCountdown } from "../components/Timer.jsx";
 import { CLIENT_EVENTS } from "../../../shared/events.js";
 
 export default function NightMafiaScreen({ view, api }) {
@@ -11,13 +11,15 @@ export default function NightMafiaScreen({ view, api }) {
   const partner = view?.night?.partner;
   const locked = !!mySelection?.locked;
   const selectedId = mySelection?.targetId || null;
+  const narration = useCountdown(view?.narrationEndsAt);
+  const narrating = !!narration && narration.remainingMs > 0;
 
   const targets = useMemo(() => {
     return (view?.players || []).filter((p) => p.alive && p.id !== meId && p.id !== partner?.id);
   }, [view, meId, partner]);
 
   async function select(targetId) {
-    if (locked) return;
+    if (locked || narrating) return;
     setBusy("select"); setMsg("");
     const res = await api(CLIENT_EVENTS.NIGHT_SELECT, { targetId });
     if (!res?.ok) setMsg(res?.error?.message || "Could not select target.");
@@ -25,6 +27,7 @@ export default function NightMafiaScreen({ view, api }) {
   }
 
   async function lockKill() {
+    if (narrating) return;
     setBusy("lock"); setMsg("");
     const res = await api(CLIENT_EVENTS.NIGHT_LOCK, {});
     if (!res?.ok) setMsg(res?.error?.message || "Could not lock kill.");
@@ -45,6 +48,8 @@ export default function NightMafiaScreen({ view, api }) {
           <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
 
+        {narrating && <NarratorWait view={view} className="mt-4" />}
+
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
           {targets.map((p) => {
             const selected = p.id === selectedId;
@@ -52,7 +57,7 @@ export default function NightMafiaScreen({ view, api }) {
               <button
                 key={p.id}
                 onClick={() => select(p.id)}
-                disabled={locked || busy !== ""}
+                disabled={locked || busy !== "" || narrating}
                 className={`flex min-h-[56px] items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed ${selected ? "border-rose-400 bg-rose-950/40 text-white ring-2 ring-rose-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"} ${locked ? "opacity-80" : ""}`}
               >
                 <span className="font-semibold">{p.name}</span>
@@ -71,16 +76,18 @@ export default function NightMafiaScreen({ view, api }) {
             variant="danger"
             className="w-full sm:w-auto"
             onClick={lockKill}
-            disabled={!selectedId || locked || busy !== ""}
+            disabled={!selectedId || locked || busy !== "" || narrating}
           >
             {locked ? "Kill locked" : busy === "lock" ? "Locking..." : "Kill"}
           </Button>
           <div className="text-sm text-slate-400">
-            {locked
-              ? `Locked on ${selectedName || "target"}.`
-              : selectedId
-                ? `Selected: ${selectedName}. You can change until you lock.`
-                : "No target selected."}
+            {narrating
+              ? "Wait for the narrator before acting."
+              : locked
+                ? `Locked on ${selectedName || "target"}.`
+                : selectedId
+                  ? `Selected: ${selectedName}. You can change until you lock.`
+                  : "No target selected."}
           </div>
         </div>
 

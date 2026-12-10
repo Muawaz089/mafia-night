@@ -42,3 +42,18 @@ export function Timer({ phaseEndsAt, paused = false, className = "" }) {
     </div>
   );
 }
+
+/** Shows the narrator gate while the host device is still speaking a cue. */
+export function NarratorWait({ view, className = "" }) {
+  const t = useCountdown(view?.narrationEndsAt);
+  if (!t || t.remainingMs <= 0) return null;
+  return (
+    <div
+      role="status"
+      className={`inline-flex flex-wrap items-center gap-2 rounded-full border border-indigo-700 bg-indigo-950/70 px-3 py-1.5 text-sm font-semibold text-indigo-200 ${className}`}
+    >
+      <span aria-hidden="true">🎙</span>
+      <span>Narrator speaking — actions unlock in {t.remainingSec}s</span>
+    </div>
+  );
+}

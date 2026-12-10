@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Badge, Banner, Button, Card } from "../components/ui.jsx";
-import { Timer } from "../components/Timer.jsx";
+import { NarratorWait, Timer, useCountdown } from "../components/Timer.jsx";
 import { CLIENT_EVENTS } from "../../../shared/events.js";
 
 export default function VoteScreen({ view, api }) {
@@ -10,10 +10,12 @@ export default function VoteScreen({ view, api }) {
   const [msg, setMsg] = useState("");
   const hasVoted = !!view?.vote?.hasVoted;
   const meId = view?.me?.id;
-  const targets = view.players.filter((player) => player.alive && player.id !== meId);
-  const unavailable = view.players.filter((player) => !player.alive || player.id === meId);
+  const targets = (view?.players || []).filter((player) => player.alive && player.id !== meId);
+  const unavailable = (view?.players || []).filter((player) => !player.alive || player.id === meId);
   const selectedPlayer = targets.find((player) => player.id === selected);
-  const canSubmit = view.vote?.canVote && !view.paused && !busy && (selected === null || selectedPlayer);
+  const narration = useCountdown(view?.narrationEndsAt);
+  const narrating = !!narration && narration.remainingMs > 0;
+  const canSubmit = view?.vote?.canVote && !view.paused && !busy && !narrating && (selected === null || !!selectedPlayer);
 
   async function submit() {
     if (!canSubmit) return;
@@ -36,6 +38,8 @@ export default function VoteScreen({ view, api }) {
           <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
 
+        {narrating && <NarratorWait view={view} className="mt-4" />}
+
         {hasVoted && !editing ? (
           <div className="mt-6 space-y-3">
             <Banner tone="ok">Vote submitted. Waiting for other players...</Banner>
@@ -52,7 +56,8 @@ export default function VoteScreen({ view, api }) {
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => setSelected(p.id)}
-                    className={`flex min-h-[56px] items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${isSelected ? "border-violet-400 bg-violet-950/40 text-white ring-2 ring-violet-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"}`}
+                    disabled={narrating}
+                    className={`flex min-h-[56px] items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 ${isSelected ? "border-violet-400 bg-violet-950/40 text-white ring-2 ring-violet-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"}`}
                   >
                     <span className="font-semibold">{p.name}</span>
                     {isSelected && <Badge tone="indigo">Selected</Badge>}
@@ -66,7 +71,8 @@ export default function VoteScreen({ view, api }) {
                 type="button"
                 aria-pressed={selected === null}
                 onClick={() => setSelected(null)}
-                className={`flex min-h-[52px] w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${selected === null ? "border-slate-500 bg-slate-800 text-white ring-2 ring-slate-500/30" : "border-slate-800 bg-slate-950/20 text-slate-300 hover:bg-slate-900"}`}
+                disabled={narrating}
+                className={`flex min-h-[52px] w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 ${selected === null ? "border-slate-500 bg-slate-800 text-white ring-2 ring-slate-500/30" : "border-slate-800 bg-slate-950/20 text-slate-300 hover:bg-slate-900"}`}
               >
                 <span className="font-semibold">Abstain</span>
                 {selected === null && <Badge tone="slate">Selected</Badge>}

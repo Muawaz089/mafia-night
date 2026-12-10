@@ -1,6 +1,6 @@
 import React from "react";
 import { Badge, Card } from "../components/ui.jsx";
-import { Timer } from "../components/Timer.jsx";
+import { NarratorWait, Timer } from "../components/Timer.jsx";
 import { NightOutcomes, PublicRoster } from "../components/PublicResults.jsx";
 
 export default function DawnScreen({ view }) {
@@ -18,6 +18,7 @@ export default function DawnScreen({ view }) {
         <div className="space-y-3">
           <NightOutcomes view={view} />
         </div>
+        <NarratorWait view={view} className="mt-4" />
       </Card>
       <PublicRoster view={view} />
     </div>

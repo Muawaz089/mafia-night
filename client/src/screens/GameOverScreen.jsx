@@ -4,6 +4,7 @@ import { CLIENT_EVENTS, EVENT_TYPES, PHASES } from "../../../shared/events.js";
 import { OutcomeScene } from "../components/OutcomeScene.jsx";
 import { NightOutcomes } from "../components/PublicResults.jsx";
 import { VoteTally } from "../components/VoteTally.jsx";
+import StandingsCard from "../components/Standings.jsx";
 
 function nameOf(view, id) {
   return view?.players?.find((p) => p.id === id)?.name || "Unknown";
@@ -109,6 +110,8 @@ export default function GameOverScreen({ view, api }) {
         )}
         {msg && <Banner tone="error" className="mt-4">{msg}</Banner>}
       </Card>
+
+      <StandingsCard standings={view?.standings} title="Standings across rounds" />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
         <Card className="p-6 sm:p-8">

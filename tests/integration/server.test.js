@@ -186,6 +186,11 @@ describe("M2 server integration", () => {
       for (const c of clients) {
         expect(c.latestView.phase).toBe(PHASES.GAME_OVER);
         expect(["TOWN", "MAFIA"]).toContain(c.latestView.winner);
+        const standings = c.latestView.standings;
+        expect(standings).toBeTruthy();
+        expect(standings.games).toBe(1);
+        expect(standings.townWins + standings.mafiaWins).toBe(1);
+        expect(Object.keys(standings.players)).toHaveLength(6);
       }
     } finally {
       await closeAll(clients);
@@ -403,7 +408,7 @@ describe("M2 server integration", () => {
 
       // Bots must confirm roles, pick a kill, lock it, save and confirm the
       // save so dawn arrives without waiting for the 20s/30s timers.
-      await waitFor(() => host.latestView?.phase === PHASES.DAWN, { timeoutMs: 10_000 });
+      await waitFor(() => host.latestView?.phase === PHASES.DAWN, { timeoutMs: 25_000 });
       expect(host.latestView.log.some((e) => e.round === 1)).toBe(true);
 
       // The night result should be spoken by name/event, not just "dawn".

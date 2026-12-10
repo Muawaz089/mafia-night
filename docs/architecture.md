@@ -96,9 +96,9 @@ met.
 | NIGHT_MAFIA | Mafia select targets and press Kill | All locked or timer ends |
 | NIGHT_DOCTOR | Doctor selects a save (skipped if the Doctor is dead) | Doctor confirms or timer ends |
 | DAWN | Resolve the night, announce results, win check | Announcements shown |
-| DISCUSSION | Face-to-face talk with a timer | Timer ends or creator skips |
+| DISCUSSION | Face-to-face talk plus living-player day chat, with a timer | Timer ends or creator skips |
 | VOTE | Secret votes from living players | Everyone voted or timer ends |
-| VOTE_RESULT | Totals shown, elimination, win check | Results shown, then back to NIGHT_MAFIA |
+| VOTE_RESULT | Brief suspense, then totals, elimination, win check | Results shown, then back to NIGHT_MAFIA |
 | GAME_OVER | Winner, all roles, night log | Creator restarts or closes the room |
 
 ## 6. Data model
@@ -116,6 +116,14 @@ Game = {
 Player = { id, name, roleId, alive, connected, rejoinToken }
 Kill   = { mafiaId, targetId | null, locked }
 Save   = { doctorId, targetId }
+Room = {
+  game,
+  chat: [ChatMessage],
+  standings: { games, townWins, mafiaWins, players: { [id]: Standing } }
+}
+ChatMessage = { id, at, channel, fromId, fromName, text }
+              // channel is assigned by the server: 'public' | 'spectator'
+Standing    = { id, name, games, wins, survived }
 RoleDef = {
   id,                            // 'mafia' | 'doctor' | 'civilian' |
                                  // 'grandma'
@@ -179,6 +187,9 @@ eliminate nobody. checkWin runs after resolveNight and after each vote.
 | night:save | targetId | living Doctor | NIGHT_DOCTOR |
 | night:saveLock | none | living Doctor | NIGHT_DOCTOR; resolves the night |
 | vote:cast | targetId or null | living player | VOTE |
+| chat:send | text | living player | DISCUSSION (public channel) |
+| chat:send | text | eliminated player | any non-LOBBY phase (spectator channel) |
+| narrator:done | cue, phase | room creator | narration active |
 | host:pause, host:skip, host:kick | varies | room creator | as appropriate |
 
 ### Server to client
@@ -206,6 +217,9 @@ legal target and not already locked. Anything else is rejected.
 | Own role | That player only |
 | Partner Mafia identity, selection and lock state | The two Mafia only |
 | Doctor's own selection | The Doctor only |
+| Day chat messages | Living players and eliminated spectators |
+| Dead chat messages | Eliminated spectators only (never living players, until GAME_OVER) |
+| Cross-round standings (games, team wins, per-player wins/survivals) | Everyone |
 | Other living players' roles, night actions and individual votes | Nobody |
 
 ## 9. Timers and reliability
@@ -225,15 +239,19 @@ The shared device or room creator's phone plays the complete narration. Other
 players can opt in to public dawn and voting announcements. Role instructions
 play on the shared device.
 Browsers block autoplay until a tap, so the Start button doubles as the audio unlock.
-If the Doctor is dead, their cues are skipped. This leaks nothing because dead roles
-are public.
+The narration device can store per-device volume, speaking rate and voice-name settings
+in `localStorage`; these are only applied when the browser TTS fallback is used, and
+recorded clips use the stored volume. If the Doctor is dead, their cues are skipped.
+This leaks nothing because dead roles are public.
 
 ## 11. Screens
 
-Home (create or join), Lobby, Role reveal (hold to reveal), Night: Mafia (player list,
-partner's selection, Kill), Night: Doctor, Night: Sleeping (neutral dark screen), Dawn
-announcements, Discussion (timer and living players), Vote, Vote result, Game over (roles
-and log), and Spectator (eliminated players).
+Home (create or join), Lobby (series standings, narration controls), Role reveal (hold to
+reveal), Night: Mafia (player list, partner's selection, Kill), Night: Doctor, Night:
+Sleeping (neutral dark screen), Dawn announcements, Discussion (timer, living players and
+day chat), Vote, Vote result (suspense then totals), Game over (roles, log and room
+standings), and Spectator (eliminated players, public events and dead chat). A first-visit
+tutorial overlay and a persistent Rules dialog are available from every screen.
 
 ## 12. Security and fairness
 
@@ -244,7 +262,9 @@ Room codes are short, avoid look-alike characters, and join attempts are rate-li
 Rejoin tokens are random and unguessable. Rejoining requires the token.
 Unknown events and malformed payloads are rejected.
 Anti-tell measures: identical neutral screens and brightness for all non-acting players,
-and no vibration or sounds on phones.
+no vibration or sounds on phones, and server-assigned chat channels (a client payload
+cannot request the dead channel). Chat text is capped, rate-limited and escaped by React
+when rendered.
 
 ## 13. Hosting and deployment
 
@@ -273,7 +293,7 @@ Playtests: at least three real games with classmates.
 4. M3: phone screens for every phase, first playtest with about 6 people.
 5. M4: narration, timers, reconnect, room-creator controls, end screen.
 6. M5: deploy, class playtest, balance tuning.
-7. Later: Jester, Detective and other roles, statistics, Urdu interface and narration,
+7. Later: Jester, Detective and other roles, richer stats, Urdu interface and narration,
    remote voice chat.
 
 ## 16. Extensibility
