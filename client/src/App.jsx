@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createSocket, emitAck } from "./socket.js";
 import { loadSession, saveSession, clearSession } from "./lib/session.js";
 import { PHASES, CLIENT_EVENTS, SERVER_EVENTS } from "../../shared/events.js";
-import { initAudio, playNarrationCue, stopNarration } from "./audio/narrator.js";
+import { initAudio, isPublicNarrationCue, playNarrationCue, setNarrationEnabled, stopNarration, syncNarration } from "./audio/narrator.js";
 import { Banner, Button, Card } from "./components/ui.jsx";
 import { HostControls } from "./components/HostControls.jsx";
 import HomeScreen from "./screens/HomeScreen.jsx";
@@ -19,78 +19,154 @@ import GameOverScreen from "./screens/GameOverScreen.jsx";
 import SpectatorScreen from "./screens/SpectatorScreen.jsx";
 
 export default function App() {
-  const socketRef = useRef(null);
   const viewRef = useRef(null);
+  const publicVoiceRef = useRef(false);
   const [connected, setConnected] = useState(false);
   const [joining, setJoining] = useState(false);
   const [session, setSession] = useState(() => loadSession());
+  const [restoring, setRestoring] = useState(() => {
+    const saved = loadSession();
+    return Boolean(saved?.code && saved?.playerId && saved?.rejoinToken);
+  });
   const [view, setView] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [publicVoice, setPublicVoice] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState("");
 
-  viewRef.current = view;
-
-  const socket = useMemo(() => {
-    const s = createSocket();
-    socketRef.current = s;
-    return s;
+  const updateView = useCallback((next) => {
+    syncNarration(viewRef.current, next);
+    // Narrator events arrive immediately after state updates, before React renders.
+    viewRef.current = next;
+    setView(next);
   }, []);
+  const socket = useMemo(createSocket, []);
 
   useEffect(() => {
+    let disposed = false;
+    let rejoinTimer = null;
+    let connectionVersion = 0;
+
+    function clearRejoinTimer() {
+      if (rejoinTimer) {
+        clearTimeout(rejoinTimer);
+        rejoinTimer = null;
+      }
+    }
+
+    function rejoin(sess) {
+      if (disposed || !socket.connected || loadSession() !== sess) return;
+      const version = connectionVersion;
+      emitAck(socket, CLIENT_EVENTS.ROOM_REJOIN, {
+        code: sess.code,
+        playerId: sess.playerId,
+        rejoinToken: sess.rejoinToken,
+      }).then((res) => {
+        if (disposed || version !== connectionVersion || loadSession() !== sess) return;
+        if (res?.ok) {
+          const next = { code: res.code, playerId: res.playerId, rejoinToken: res.rejoinToken, name: sess.name };
+          setSession(next);
+          saveSession(next);
+          if (res.view) updateView(res.view);
+          setRestoring(false);
+          setError("");
+          stripCodeFromUrl();
+          return;
+        }
+        if (res?.error?.code !== "ROOM_NOT_FOUND" && res?.error?.code !== "INVALID_REJOIN") {
+          if (socket.connected) {
+            setError("Trouble restoring your game session. Retrying...");
+            rejoinTimer = setTimeout(() => {
+              rejoinTimer = null;
+              rejoin(sess);
+            }, 1200);
+          }
+          return;
+        }
+        clearSession();
+        setSession(null);
+        updateView(null);
+        setRestoring(false);
+        setError("");
+        setNotice("Previous session expired. Create or join a room.");
+      });
+    }
+
     function onConnect() {
       setConnected(true);
       setError("");
       const sess = loadSession();
+      const urlCode = codeFromUrl();
+      clearRejoinTimer();
+      if (sess?.code && urlCode && urlCode !== sess.code) {
+        // An invite link for a different room wins over an old saved session.
+        // Leave the old room properly so it does not keep a ghost player.
+        emitAck(socket, CLIENT_EVENTS.ROOM_LEAVE, {}).catch?.(() => {});
+        clearSession();
+        setSession(null);
+        updateView(null);
+        setRestoring(false);
+        setNotice(`Join room ${urlCode} to continue.`);
+        return;
+      }
       if (sess?.code && sess?.playerId && sess?.rejoinToken) {
-        socket.emit(
-          CLIENT_EVENTS.ROOM_REJOIN,
-          { code: sess.code, playerId: sess.playerId, rejoinToken: sess.rejoinToken },
-          (res) => {
-            if (res?.ok) {
-              const next = { code: res.code, playerId: res.playerId, rejoinToken: res.rejoinToken, name: sess.name };
-              setSession(next);
-              saveSession(next);
-              if (res.view) setView(res.view);
-            } else {
-              clearSession();
-              setSession(null);
-              setView(null);
-              setNotice("Previous session expired. Create or join a room.");
-            }
-          }
-        );
+        setRestoring(true);
+        rejoin(sess);
+      } else {
+        setRestoring(false);
       }
     }
     function onDisconnect() {
+      connectionVersion += 1;
+      clearRejoinTimer();
+      stopNarration();
       setConnected(false);
     }
+    function onConnectError(err) {
+      setConnected(false);
+      setError(err?.message ? `Could not connect: ${err.message}` : "Could not reach the game server. Check that you are on the same network.");
+    }
     function onStateUpdate(nextView) {
-      setView(nextView);
+      const sess = loadSession();
+      if (!sess || nextView?.code !== sess.code || nextView?.me?.id !== sess.playerId) return;
+      updateView(nextView);
+      setRestoring(false);
       setError("");
-      if (nextView?.phase === PHASES.LOBBY || nextView?.phase === PHASES.GAME_OVER) {
-        stopNarration();
-      }
     }
     function onServerError(err) {
       setError(err?.message || "Server error.");
     }
     function onRoomKicked(payload) {
-      stopNarration();
       clearSession();
       setSession(null);
-      setView(null);
+      updateView(null);
+      setRestoring(false);
       setError("");
       setNotice(payload?.message || "You were removed from the room.");
     }
     function onNarratorCue(payload) {
       const sess = loadSession();
-      // Only play narration on creator's device (shared-device substitute) to avoid leaking who acts.
-      if (payload?.cue && sess?.playerId && viewRef.current?.creatorId === sess.playerId) {
-        playNarrationCue(payload.cue);
+      const current = viewRef.current;
+      const isHost = current?.creatorId === sess?.playerId;
+      const publicCue = publicVoiceRef.current && isPublicNarrationCue(payload?.cue);
+      if (
+        payload?.cue && current && sess?.code === current.code && (isHost || publicCue) &&
+        !current.paused && current.phase === payload.phase && current.round === payload.round
+      ) {
+        playNarrationCue(payload.cue, {
+          text: payload.text,
+          fallbackCue: payload.fallbackCue,
+          preferText: !!payload.preferText,
+        }).then((result) => {
+          if (result === "unavailable" && publicVoiceRef.current && !isHost) {
+            setVoiceStatus("Voice could not play. Tap Public voice to turn it off and back on.");
+          }
+        });
       }
     }
 
     socket.on("connect", onConnect);
+    socket.on("connect_error", onConnectError);
     socket.on("disconnect", onDisconnect);
     socket.on(SERVER_EVENTS.STATE_UPDATE, onStateUpdate);
     socket.on(SERVER_EVENTS.ERROR, onServerError);
@@ -99,15 +175,19 @@ export default function App() {
     socket.connect();
 
     return () => {
+      disposed = true;
+      clearRejoinTimer();
       socket.off("connect", onConnect);
+      socket.off("connect_error", onConnectError);
       socket.off("disconnect", onDisconnect);
       socket.off(SERVER_EVENTS.STATE_UPDATE, onStateUpdate);
       socket.off(SERVER_EVENTS.ERROR, onServerError);
       socket.off(SERVER_EVENTS.ROOM_KICKED, onRoomKicked);
       socket.off(SERVER_EVENTS.NARRATOR_CUE, onNarratorCue);
       socket.disconnect();
+      stopNarration();
     };
-  }, [socket]);
+  }, [socket, updateView]);
 
   const api = useCallback((event, payload) => emitAck(socket, event, payload), [socket]);
 
@@ -124,8 +204,10 @@ export default function App() {
       }
       const sess = { code: res.code, playerId: res.playerId, rejoinToken: res.rejoinToken, name };
       setSession(sess);
+      setRestoring(false);
       saveSession(sess);
-      if (res.view) setView(res.view);
+      if (res.view) updateView(res.view);
+      stripCodeFromUrl();
     } finally {
       setJoining(false);
     }
@@ -143,8 +225,10 @@ export default function App() {
       }
       const sess = { code: res.code, playerId: res.playerId, rejoinToken: res.rejoinToken, name };
       setSession(sess);
+      setRestoring(false);
       saveSession(sess);
-      if (res.view) setView(res.view);
+      if (res.view) updateView(res.view);
+      stripCodeFromUrl();
     } finally {
       setJoining(false);
     }
@@ -152,25 +236,56 @@ export default function App() {
 
   function handleLeave() {
     stopNarration();
+    publicVoiceRef.current = false;
+    setPublicVoice(false);
+    setVoiceStatus("");
+    // Tell the server first so a lobby seat/name is released immediately.
+    emitAck(socket, CLIENT_EVENTS.ROOM_LEAVE, {}).catch?.(() => {});
     clearSession();
     setSession(null);
-    setView(null);
+    setRestoring(false);
+    updateView(null);
     setError("");
     setNotice("Left the room on this device.");
   }
 
-  const screen = pickScreen(view, session);
+  async function togglePublicVoice() {
+    const enabled = !publicVoiceRef.current;
+    publicVoiceRef.current = enabled;
+    setPublicVoice(enabled);
+    setVoiceStatus("");
+    if (!enabled) {
+      stopNarration();
+      return;
+    }
+
+    setNarrationEnabled(true);
+    const unlock = initAudio();
+    if (view?.phase === PHASES.LOBBY) {
+      const result = await playNarrationCue("dawn");
+      if (publicVoiceRef.current && result !== "stopped") {
+        setVoiceStatus(result === "unavailable" ? "The test cue was blocked. Check media volume and try again." : "Test cue played. This device will hear public announcements.");
+      }
+    } else {
+      const ready = await unlock;
+      if (publicVoiceRef.current) {
+        setVoiceStatus(ready ? "This device will hear the next public announcement." : "Playback has not started. Tap Public voice to try again.");
+      }
+    }
+  }
+
+  const screen = pickScreen(view, restoring);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="game-shell min-h-screen text-slate-100" data-screen={screen.toLowerCase()}>
       <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-4 sm:px-6 lg:px-8">
         <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/20 text-lg font-black text-indigo-300 ring-1 ring-indigo-500/30">
+            <div className="game-monogram" aria-hidden="true">
               M
             </div>
             <div>
-              <div className="text-sm font-bold tracking-wide text-slate-100">Mafia Night</div>
+              <div className="game-wordmark">Mafia Night</div>
               <div className="text-xs text-slate-400">
                 {connected ? "Connected" : "Reconnecting..."}
                 {session?.code ? ` · Room ${session.code}` : ""}
@@ -183,6 +298,12 @@ export default function App() {
                 Playing as <span className="font-semibold text-slate-200">{view.me.name}</span>
               </span>
             )}
+            {view?.me && view.me.id !== view.creatorId && (
+              <Button variant="ghost" className="min-h-[40px] px-3 py-2 text-sm" onClick={togglePublicVoice}
+                aria-pressed={publicVoice} title="Play public announcements on this device">
+                {publicVoice ? "Public voice on" : "Enable public voice"}
+              </Button>
+            )}
             {session && (
               <Button variant="ghost" className="min-h-[40px] px-3 py-2 text-sm" onClick={handleLeave}>
                 Leave
@@ -193,21 +314,22 @@ export default function App() {
 
         {error && <Banner tone="error" className="mb-4">{error}</Banner>}
         {notice && !error && <Banner tone="info" className="mb-4">{notice}</Banner>}
+        {voiceStatus && view?.me && view.me.id !== view.creatorId && <Banner tone="info" className="mb-4">{voiceStatus}</Banner>}
         {!connected && <Banner tone="warn" className="mb-4">Connection lost. Trying to reconnect...</Banner>}
         {view?.paused && <Banner tone="warn" className="mb-4">Game paused by host. Timers and actions are frozen.</Banner>}
         <HostControls view={view} api={api} />
 
-        <main className="flex flex-1 flex-col">
+        <main key={screen} className="game-stage flex flex-1 flex-col">
           {screen === "HOME" && <HomeScreen onCreate={handleCreate} onJoin={handleJoin} busy={joining} />}
           {screen === "LOBBY" && <LobbyScreen view={view} api={api} />}
           {screen === "ROLE_REVEAL" && <RoleRevealScreen view={view} api={api} />}
           {screen === "NIGHT_MAFIA" && <NightMafiaScreen view={view} api={api} />}
           {screen === "NIGHT_DOCTOR" && <NightDoctorScreen view={view} api={api} />}
           {screen === "NIGHT_SLEEPING" && <NightSleepingScreen view={view} />}
-          {screen === "DAWN" && <DawnScreen view={view} api={api} />}
+          {screen === "DAWN" && <DawnScreen view={view} />}
           {screen === "DISCUSSION" && <DiscussionScreen view={view} api={api} />}
           {screen === "VOTE" && <VoteScreen view={view} api={api} />}
-          {screen === "VOTE_RESULT" && <VoteResultScreen view={view} api={api} />}
+          {screen === "VOTE_RESULT" && <VoteResultScreen view={view} />}
           {screen === "GAME_OVER" && <GameOverScreen view={view} api={api} />}
           {screen === "SPECTATOR" && <SpectatorScreen view={view} api={api} />}
           {screen === "LOADING" && (
@@ -228,8 +350,27 @@ export default function App() {
   );
 }
 
-function pickScreen(view, session) {
-  if (!view) return session ? "LOADING" : "HOME";
+function codeFromUrl() {
+  if (typeof window === "undefined") return "";
+  try {
+    return (new URLSearchParams(window.location.search).get("code") || "").trim().toUpperCase();
+  } catch {
+    return "";
+  }
+}
+
+function stripCodeFromUrl() {
+  if (typeof window === "undefined" || !window.history?.replaceState) return;
+  try {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("code")) return;
+    url.searchParams.delete("code");
+    window.history.replaceState(null, "", url.toString());
+  } catch {}
+}
+
+function pickScreen(view, restoring) {
+  if (!view) return restoring ? "LOADING" : "HOME";
   const phase = view.phase;
   const me = view.me;
 
@@ -245,10 +386,10 @@ function pickScreen(view, session) {
     return "NIGHT_SLEEPING";
   }
 
-  if (phase === PHASES.DAWN) return me?.alive ? "DAWN" : "SPECTATOR";
+  if (phase === PHASES.DAWN) return "DAWN";
   if (phase === PHASES.DISCUSSION) return me?.alive ? "DISCUSSION" : "SPECTATOR";
   if (phase === PHASES.VOTE) return me?.alive ? "VOTE" : "SPECTATOR";
-  if (phase === PHASES.VOTE_RESULT) return me?.alive ? "VOTE_RESULT" : "SPECTATOR";
+  if (phase === PHASES.VOTE_RESULT) return "VOTE_RESULT";
   if (phase === PHASES.GAME_OVER) return "GAME_OVER";
   return "HOME";
 }

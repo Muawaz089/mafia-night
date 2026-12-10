@@ -2,18 +2,35 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Badge, Banner, Button, Card, Input, Select } from "../components/ui.jsx";
 import { QrCode } from "../components/QrCode.jsx";
 import { CLIENT_EVENTS } from "../../../shared/events.js";
+import { buildRoleCounts, defaultMafiaCount, mafiaCountBounds, resolveMafiaCount } from "../../../shared/rules.js";
 import { initAudio, isNarrationEnabled, playNarrationCue, setNarrationEnabled } from "../audio/narrator.js";
 
 const ROLE_OPTIONS_SIMPLE = ["mafia", "doctor", "civilian"];
 const ROLE_OPTIONS_GRANDMA = ["mafia", "doctor", "grandma", "civilian"];
 
+function isLocalHostname(hostname) {
+  return (
+    !hostname ||
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "::1" ||
+    hostname === "[::1]" ||
+    hostname === "0.0.0.0"
+  );
+}
+
 function buildJoinUrl(code, lanIps = []) {
   if (typeof window === "undefined") return `?code=${code}`;
   const { protocol, hostname, port, origin } = window.location;
-  const isLocal = hostname === "localhost" || hostname === "127.0.0.1";
-  const base = isLocal && lanIps.length > 0
-    ? `${protocol}//${lanIps[0]}${port ? `:${port}` : ""}`
-    : origin;
+  const candidates = (lanIps || []).filter(
+    (ip) => typeof ip === "string" && ip && !isLocalHostname(ip)
+  );
+  // If the host already opened the page through a LAN address, that address
+  // is reachable by definition. Only substitute an IP when on localhost.
+  const base =
+    isLocalHostname(hostname) && candidates.length > 0
+      ? `${protocol}//${candidates[0]}${port ? `:${port}` : ""}`
+      : origin;
   return `${base}/?code=${encodeURIComponent(code)}`;
 }
 
@@ -22,8 +39,10 @@ export default function LobbyScreen({ view, api }) {
   const [msg, setMsg] = useState("");
   const [assignments, setAssignments] = useState({});
   const [narrationOn, setNarrationOn] = useState(() => isNarrationEnabled());
+  const [testingVoice, setTestingVoice] = useState(false);
 
   const settings = view?.settings || {};
+  const [mafiaCount, setMafiaCount] = useState(() => mafiaSettingValue(settings.mafiaCount));
   const [timers, setTimers] = useState({
     mafiaSecs: String(settings.mafiaSecs ?? 45),
     doctorSecs: String(settings.doctorSecs ?? 30),
@@ -38,23 +57,45 @@ export default function LobbyScreen({ view, api }) {
       discussionSecs: String(settings.discussionSecs ?? 120),
       voteSecs: String(settings.voteSecs ?? 45),
     });
-  }, [settings.mafiaSecs, settings.doctorSecs, settings.discussionSecs, settings.voteSecs]);
+    setMafiaCount(mafiaSettingValue(settings.mafiaCount));
+  }, [settings.mafiaSecs, settings.doctorSecs, settings.discussionSecs, settings.voteSecs, settings.mafiaCount]);
 
   const meId = view?.me?.id;
   const isCreator = view?.creatorId === meId;
   const players = view?.players || [];
-  const meta = view?.meta || { devMode: false, minPlayers: 6, maxPlayers: 15, lanIps: [] };
+  const meta = view?.meta || { devMode: false, botsEnabled: true, minPlayers: 6, maxPlayers: 30, lanIps: [] };
   const minPlayers = meta.minPlayers ?? 6;
-  const maxPlayers = meta.maxPlayers ?? 15;
+  const maxPlayers = meta.maxPlayers ?? 30;
   const canStart = players.length >= minPlayers && players.length <= maxPlayers;
+  const mafiaBounds = mafiaCountBounds(view?.edition, players.length);
+  const autoMafia = defaultMafiaCount(players.length);
+  const effectiveMafia = resolveMafiaCount(
+    view?.edition,
+    players.length,
+    mafiaCount === "auto" ? 0 : Number(mafiaCount)
+  );
   const roleOptions = view?.edition === "grandma" ? ROLE_OPTIONS_GRANDMA : ROLE_OPTIONS_SIMPLE;
   const joinUrl = useMemo(() => buildJoinUrl(view.code, meta.lanIps), [view.code, meta.lanIps]);
+  const hasLanAddress =
+    typeof window !== "undefined" &&
+    (!isLocalHostname(window.location.hostname) ||
+      (meta.lanIps || []).some((ip) => !isLocalHostname(ip)));
 
-  const defaults = useMemo(() => defaultAssignments(players, view?.edition), [players, view?.edition]);
+  const selectedMafiaCount = mafiaCount === "auto" ? 0 : Number(mafiaCount);
+  const defaults = useMemo(
+    () => defaultAssignments(players, view?.edition, selectedMafiaCount),
+    [players, view?.edition, selectedMafiaCount]
+  );
   const effectiveAssignments = { ...defaults, ...assignments };
   for (const k of Object.keys(effectiveAssignments)) {
     if (!players.find((p) => p.id === k)) delete effectiveAssignments[k];
   }
+
+  useEffect(() => {
+    if (mafiaCount !== "auto" && Number(mafiaCount) > mafiaBounds.max) {
+      setMafiaCount(String(mafiaBounds.max));
+    }
+  }, [mafiaBounds.max, mafiaCount]);
 
   async function updateEdition(edition) {
     setBusy("settings"); setMsg("");
@@ -71,14 +112,27 @@ export default function LobbyScreen({ view, api }) {
       discussionSecs: Number(timers.discussionSecs),
       voteSecs: Number(timers.voteSecs),
     };
-    const res = await api(CLIENT_EVENTS.ROOM_SETTINGS, { timers: payload });
-    if (!res?.ok) setMsg(res?.error?.message || "Could not save timers.");
-    else setMsg("Timer settings updated.");
+    const res = await api(CLIENT_EVENTS.ROOM_SETTINGS, {
+      timers: payload,
+      mafiaCount: mafiaCount === "auto" ? 0 : Number(mafiaCount),
+    });
+    if (!res?.ok) setMsg(res?.error?.message || "Could not save settings.");
+    else setMsg("Room settings updated.");
     setBusy("");
   }
   async function start() {
     initAudio();
     setBusy("start"); setMsg("");
+    // Persist the currently selected Mafia count first so the host does not
+    // have to press "Save settings" before starting.
+    if (mafiaCount !== mafiaSettingValue(settings.mafiaCount)) {
+      const saved = await api(CLIENT_EVENTS.ROOM_SETTINGS, { mafiaCount: selectedMafiaCount });
+      if (!saved?.ok) {
+        setMsg(saved?.error?.message || "Could not save the Mafia count.");
+        setBusy("");
+        return;
+      }
+    }
     const res = await api(CLIENT_EVENTS.GAME_START, {});
     if (!res?.ok) setMsg(res?.error?.message || "Could not start game.");
     setBusy("");
@@ -103,13 +157,25 @@ export default function LobbyScreen({ view, api }) {
     setNarrationEnabled(next);
     setNarrationOn(next);
   }
-  function testNarration() {
+  async function testNarration() {
     initAudio();
     if (!narrationOn) {
       setNarrationEnabled(true);
       setNarrationOn(true);
     }
-    playNarrationCue("dawn");
+    setTestingVoice(true);
+    setMsg("Testing voice...");
+    const result = await playNarrationCue("dawn");
+    setTestingVoice(false);
+    if (result === "clip") {
+      setMsg("Test voice played the recorded narration clip.");
+    } else if (result === "tts") {
+      setMsg("Test voice played synthesized speech.");
+    } else if (result === "stopped") {
+      setMsg("Voice test stopped.");
+    } else {
+      setMsg("Voice could not play. Turn up media volume and tap Test voice again.");
+    }
   }
   async function addBot() {
     setBusy("bot"); setMsg("");
@@ -172,6 +238,11 @@ export default function LobbyScreen({ view, api }) {
                 Copy invite link
               </Button>
             </div>
+            {!hasLanAddress && (
+              <p className="mt-2 text-xs text-amber-300">
+                No LAN address detected. Connect this laptop to Wi-Fi, or set LAN_HOST to your network IP before starting the server.
+              </p>
+            )}
           </div>
         </div>
 
@@ -183,22 +254,40 @@ export default function LobbyScreen({ view, api }) {
                 <Button variant="ghost" onClick={toggleNarration} className="min-h-[36px] px-2.5 py-1 text-xs">
                   {narrationOn ? "🔊 Narration on" : "🔇 Muted"}
                 </Button>
-                <Button variant="secondary" onClick={testNarration} className="min-h-[36px] px-2.5 py-1 text-xs">
-                  Test voice
+                <Button variant="secondary" onClick={testNarration} disabled={testingVoice} className="min-h-[36px] px-2.5 py-1 text-xs">
+                  {testingVoice ? "Testing..." : "Test voice"}
                 </Button>
               </div>
             </div>
+            <p className="text-xs text-slate-400">Narration plays from the host device. Test the voice before starting if you’re hosting from a phone.</p>
 
-            <Select label="Edition" value={view.edition} onChange={(e) => updateEdition(e.target.value)} disabled={busy === "settings"}>
-              <option value="simple">Simple</option>
-              <option value="grandma">Grandma</option>
-            </Select>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Select label="Edition" value={view.edition} onChange={(e) => updateEdition(e.target.value)} disabled={busy === "settings"}>
+                <option value="simple">Simple</option>
+                <option value="grandma">Grandma</option>
+              </Select>
+              <Select
+                label="Mafia count"
+                value={mafiaCount}
+                onChange={(e) => setMafiaCount(e.target.value)}
+                disabled={busy !== ""}
+              >
+                <option value="auto">Auto ({autoMafia})</option>
+                {Array.from({ length: mafiaBounds.max }, (_, i) => i + 1).map((n) => (
+                  <option key={n} value={String(n)}>{n} Mafia</option>
+                ))}
+              </Select>
+            </div>
+            <p className="text-xs text-slate-400">
+              {players.length} players · {effectiveMafia} Mafia vs {Math.max(0, players.length - effectiveMafia)} Town
+              {mafiaBounds.max < 1 ? " · add players to choose a count" : ` · up to ${mafiaBounds.max} Mafia`}
+            </p>
 
             <div>
               <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Phase timers (seconds)</div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <Input
-                  label="Mafia"
+                  label="Mafia phase"
                   type="number"
                   min={5}
                   max={600}
@@ -231,7 +320,7 @@ export default function LobbyScreen({ view, api }) {
                 />
               </div>
               <Button variant="secondary" onClick={saveTimers} disabled={busy !== ""} className="mt-3 min-h-[40px] px-3 py-1.5 text-xs">
-                {busy === "timers" ? "Saving..." : "Save timers"}
+                {busy === "timers" ? "Saving..." : "Save settings"}
               </Button>
             </div>
 
@@ -243,8 +332,9 @@ export default function LobbyScreen({ view, api }) {
         ) : (
           <div className="mt-6 space-y-3">
             <Banner tone="info">Waiting for the room creator to start the game.</Banner>
-            <div className="grid grid-cols-2 gap-2 text-xs text-slate-400 sm:grid-cols-4">
-              <Stat label="Mafia" value={`${settings.mafiaSecs ?? 45}s`} />
+            <div className="grid grid-cols-2 gap-2 text-xs text-slate-400 sm:grid-cols-5">
+              <Stat label="Mafia count" value={`${effectiveMafia}`} />
+              <Stat label="Mafia phase" value={`${settings.mafiaSecs ?? 45}s`} />
               <Stat label="Doctor" value={`${settings.doctorSecs ?? 30}s`} />
               <Stat label="Discussion" value={`${settings.discussionSecs ?? 120}s`} />
               <Stat label="Vote" value={`${settings.voteSecs ?? 45}s`} />
@@ -252,18 +342,20 @@ export default function LobbyScreen({ view, api }) {
           </div>
         )}
 
-        {isCreator && meta.devMode && (
+        {isCreator && meta.botsEnabled && (
           <div className="mt-6 space-y-4 rounded-2xl border border-amber-800/60 bg-amber-950/20 p-4">
             <div className="flex items-center justify-between gap-3">
-              <div className="text-sm font-semibold text-amber-200">Dev tools</div>
-              <Badge tone="amber">DEV</Badge>
+              <div className="text-sm font-semibold text-amber-200">Practice bots</div>
+              <Badge tone="amber">{meta.devMode ? "DEV" : "BOT"}</Badge>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button variant="secondary" onClick={addBot} disabled={busy !== ""} className="w-full sm:w-auto">Add bot</Button>
               <Button variant="secondary" onClick={removeBot} disabled={busy !== ""} className="w-full sm:w-auto">Remove bot</Button>
               <Button variant="secondary" onClick={fillBots} disabled={busy !== ""} className="w-full sm:w-auto">Fill to {minPlayers}</Button>
             </div>
-            <p className="text-xs text-amber-200/80">Bots make legal random moves. Dev tools are server-locked to DEV_MODE.</p>
+            <p className="text-xs text-amber-200/80">
+              Bots follow the same rules and make random legal moves. Fill both teams to play solo or with a small group.
+            </p>
           </div>
         )}
 
@@ -289,7 +381,7 @@ export default function LobbyScreen({ view, api }) {
                       {p.id === meId && <span className="text-slate-400"> (you)</span>}
                       {p.isBot && <span className="text-amber-400"> (bot)</span>}
                     </div>
-                    <div className="text-xs text-slate-500">{p.connected ? "Connected" : "Disconnected"}</div>
+                    <div className="text-xs text-slate-500">{p.isBot ? "Bot player" : p.connected ? "Connected" : "Disconnected"}</div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -336,7 +428,7 @@ export default function LobbyScreen({ view, api }) {
               <Button variant="secondary" onClick={applyRolePlan} disabled={busy !== ""}>Save role plan</Button>
               <Button variant="ghost" onClick={clearRolePlan} disabled={busy !== ""}>Clear plan</Button>
             </div>
-            <p className="mt-3 text-xs text-slate-500">Counts must match the formula for {players.length} players ({view?.edition} edition).</p>
+            <p className="mt-3 text-xs text-slate-500">Counts must match the selected Mafia count ({effectiveMafia}) for {players.length} players ({view?.edition} edition).</p>
           </Card>
         )}
       </div>
@@ -353,16 +445,20 @@ function Stat({ label, value }) {
   );
 }
 
-function defaultAssignments(players, edition) {
+function mafiaSettingValue(value) {
+  return value === null || value === undefined || value === "" || value === "auto" || Number(value) === 0
+    ? "auto"
+    : String(value);
+}
+
+function defaultAssignments(players, edition, mafiaCount) {
   const n = players.length;
-  const mafia = n <= 6 ? 1 : 2;
-  const doctor = 1;
-  const grandma = edition === "grandma" ? 1 : 0;
+  const counts = buildRoleCounts(edition, n, mafiaCount);
   const roles = [];
-  for (let i = 0; i < mafia; i++) roles.push("mafia");
-  for (let i = 0; i < doctor; i++) roles.push("doctor");
-  for (let i = 0; i < grandma; i++) roles.push("grandma");
-  while (roles.length < n) roles.push("civilian");
+  for (let i = 0; i < counts.mafia; i++) roles.push("mafia");
+  for (let i = 0; i < counts.doctor; i++) roles.push("doctor");
+  for (let i = 0; i < counts.grandma; i++) roles.push("grandma");
+  for (let i = 0; i < counts.civilian; i++) roles.push("civilian");
   const out = {};
   players.forEach((p, i) => { out[p.id] = roles[i] || "civilian"; });
   return out;

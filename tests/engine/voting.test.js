@@ -106,6 +106,22 @@ describe("voting", () => {
     expect(voteResult.eliminatedId).toBe("m1");
   });
 
+  it("a non-Mafia top target is not eliminated (only Mafia can be voted out)", () => {
+    let s = voteState();
+    s = applyAction(s, { type: ACTIONS.VOTE_CAST, playerId: "d1", targetId: "c1" }).value;
+    s = applyAction(s, { type: ACTIONS.VOTE_CAST, playerId: "c2", targetId: "c1" }).value;
+    s = applyAction(s, { type: ACTIONS.VOTE_CAST, playerId: "m1", targetId: "d1" }).value;
+    // c1 has the top count (2) but is a Civilian, so nobody is eliminated.
+    expect(s.phase).toBe(PHASES.VOTE);
+    const r = applyAction(s, { type: ACTIONS.ADVANCE });
+    expect(r.ok).toBe(true);
+    const next = r.value;
+    expect(next.phase).toBe(PHASES.VOTE_RESULT);
+    const voteResult = next.log.find((e) => e.type === EVENT_TYPES.VOTE_RESULT);
+    expect(voteResult.eliminatedId).toBe(null);
+    expect(next.players.find((p) => p.id === "c1").alive).toBe(true);
+  });
+
   it("only living players are required to vote for completion", () => {
     let s = voteState();
     s.players.find((p) => p.id === "c2").alive = false;
@@ -126,7 +142,10 @@ describe("voting", () => {
     const next = r.value;
     const voteResult = next.log.find((e) => e.type === EVENT_TYPES.VOTE_RESULT);
     expect(voteResult.totals).toEqual({ c1: 2 });
-    expect(voteResult.eliminatedId).toBe("c1");
+    // Only Mafia players can be voted out, so a top target that is a
+    // Civilian means nobody is eliminated.
+    expect(voteResult.eliminatedId).toBe(null);
+    expect(next.players.find((p) => p.id === "c1").alive).toBe(true);
   });
 
   it("rejects voting outside VOTE phase", () => {

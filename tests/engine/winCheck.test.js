@@ -16,35 +16,38 @@ describe("winCheck", () => {
     expect(checkWin(game)).toBe(WINNER.TOWN);
   });
 
-  it("mafia wins at 1 vs 1 parity", () => {
+  it("continues at 1 vs 1 parity until the last town member is gone", () => {
     const game = g([
       { id: "m1", roleId: ROLE_IDS.MAFIA, alive: true },
       { id: "c1", roleId: ROLE_IDS.CIVILIAN, alive: true },
       { id: "d1", roleId: ROLE_IDS.DOCTOR, alive: false },
     ]);
+    expect(checkWin(game)).toBe(null);
+
+    game.players[1].alive = false;
     expect(checkWin(game)).toBe(WINNER.MAFIA);
   });
 
-  it("mafia wins at 2 vs 2 parity", () => {
+  it("continues at 2 vs 2 parity until every town member is eliminated", () => {
     const game = g([
       { id: "m1", roleId: ROLE_IDS.MAFIA, alive: true },
       { id: "m2", roleId: ROLE_IDS.MAFIA, alive: true },
       { id: "c1", roleId: ROLE_IDS.CIVILIAN, alive: true },
       { id: "d1", roleId: ROLE_IDS.DOCTOR, alive: true },
     ]);
-    expect(checkWin(game)).toBe(WINNER.MAFIA);
+    expect(checkWin(game)).toBe(null);
   });
 
-  it("mafia wins when mafia outnumber town", () => {
+  it("mafia wins when no town members remain", () => {
     const game = g([
       { id: "m1", roleId: ROLE_IDS.MAFIA, alive: true },
       { id: "m2", roleId: ROLE_IDS.MAFIA, alive: true },
-      { id: "c1", roleId: ROLE_IDS.CIVILIAN, alive: true },
+      { id: "c1", roleId: ROLE_IDS.CIVILIAN, alive: false },
     ]);
     expect(checkWin(game)).toBe(WINNER.MAFIA);
   });
 
-  it("no winner when town still has majority", () => {
+  it("no winner when town still has living players", () => {
     const game = g([
       { id: "m1", roleId: ROLE_IDS.MAFIA, alive: true },
       { id: "c1", roleId: ROLE_IDS.CIVILIAN, alive: true },
@@ -54,11 +57,14 @@ describe("winCheck", () => {
     expect(checkWin(game)).toBe(null);
   });
 
-  it("grandma counts as town for parity", () => {
+  it("grandma counts as town and must be eliminated for a mafia win", () => {
     const game = g([
       { id: "m1", roleId: ROLE_IDS.MAFIA, alive: true },
       { id: "g1", roleId: ROLE_IDS.GRANDMA, alive: true },
     ]);
+    expect(checkWin(game)).toBe(null);
+
+    game.players[1].alive = false;
     expect(checkWin(game)).toBe(WINNER.MAFIA);
   });
 });

@@ -102,6 +102,9 @@ function projectNight(game, self) {
         canAct: true,
         role: ROLE_IDS.DOCTOR,
         mySave: save && save.doctorId === self.id ? { targetId: save.targetId } : null,
+        // The Doctor's own last save target, needed to enforce the
+        // no-repeat-save rule. Only sent to the Doctor.
+        lastSaveTargetId: game.lastSaveTargetId || null,
       };
     }
     // Non-acting players see identical neutral payload

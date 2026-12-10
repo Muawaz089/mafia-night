@@ -1,132 +1,93 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Card, Input, Select } from "../components/ui.jsx";
 
+const RULES = [
+  ["Keep roles secret", "Read your own role and keep your screen private. Follow the host’s cues at night."],
+  ["Play the night", "Each Mafia can attack a living Town player. The Doctor can protect one person, including themselves, and must choose a different person on consecutive nights."],
+  ["Watch for Grandma", "In Grandma Edition, a Mafia player who targets Grandma is caught and removed. Grandma survives the attack."],
+  ["Debate and vote", "Living players vote in secret or abstain. A sole top-voted Mafia is eliminated. A tie or a Town player leading the vote means everyone stays."],
+  ["Play to the finish", "Eliminated players watch the rest of the game. Town wins when all Mafia are out. Mafia wins when everyone on the Town team is out."],
+];
+
 function initialCodeFromUrl() {
-  if (typeof window === "undefined") return "";
-  try {
-    const raw = new URLSearchParams(window.location.search).get("code") || "";
-    return raw.trim().toUpperCase().slice(0, 8);
-  } catch {
-    return "";
-  }
+  return (new URLSearchParams(window.location.search).get("code") || "").trim().toUpperCase().slice(0, 8);
 }
 
 export default function HomeScreen({ onCreate, onJoin, busy }) {
   const [name, setName] = useState("");
-  const [code, setCode] = useState(() => initialCodeFromUrl());
+  const [code, setCode] = useState(initialCodeFromUrl);
   const [edition, setEdition] = useState("simple");
   const [mode, setMode] = useState("join");
+  const [agreed, setAgreed] = useState(false);
   const nameRef = useRef(null);
 
   useEffect(() => {
-    if (code && nameRef.current) {
-      nameRef.current.focus();
-    }
+    if (new URLSearchParams(window.location.search).has("code")) nameRef.current?.focus({ preventScroll: true });
   }, []);
 
-  const nameOk = name.trim().length > 0;
-  const codeOk = code.trim().length >= 4;
+  const joining = mode === "join";
+  const canSubmit = !busy && agreed && name.trim() && (!joining || code.trim().length >= 4);
+
+  function submit(event) {
+    event.preventDefault();
+    if (!canSubmit) return;
+    if (joining) onJoin({ name: name.trim(), code });
+    else onCreate({ name: name.trim(), edition });
+  }
 
   return (
-    <div className="flex flex-1 items-center justify-center py-4">
-      <div className="grid w-full max-w-5xl gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
-        <Card className="p-6 sm:p-8">
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-indigo-300">Social deduction</p>
-          <h1 className="mt-3 text-4xl font-black tracking-tight text-white sm:text-5xl">Mafia Night</h1>
-          <p className="mt-4 max-w-xl text-base leading-7 text-slate-300">
-            Everyone plays. The server runs the game, deals roles, and keeps secrets safe.
-            Join from a phone or laptop on the same network.
-          </p>
-          <div className="mt-8 grid gap-3 sm:grid-cols-3">
-            <InfoPill label="Players" value="6 to 15" />
-            <InfoPill label="Setup" value="Room code" />
-            <InfoPill label="Devices" value="Phone / Laptop" />
-          </div>
-          <div className="mt-8 rounded-2xl border border-slate-800 bg-slate-950/50 p-4 text-sm text-slate-400">
-            <div className="font-semibold text-slate-200">How it works</div>
-            <ol className="mt-2 list-decimal space-y-1 pl-5">
-              <li>One person creates a room and shares the code.</li>
-              <li>Everyone joins with a name.</li>
-              <li>Start the game and follow your private screen.</li>
-            </ol>
-          </div>
-        </Card>
+    <div className="home-layout">
+      <section className="home-hero">
+        <div className="home-hero-copy">
+          <p className="game-kicker">Social deduction · 6–30 players</p>
+          <h1>Mafia<br /><em>Night</em></h1>
+          <p>Find the Mafia before they take over the town. Gather around, keep your role secret, and trust your instincts.</p>
+        </div>
+      </section>
 
-        <Card className="p-6 sm:p-8">
-          <div className="flex gap-2 rounded-xl bg-slate-950/60 p-1 ring-1 ring-slate-800">
-            <TabButton active={mode === "join"} onClick={() => setMode("join")}>Join room</TabButton>
-            <TabButton active={mode === "create"} onClick={() => setMode("create")}>Create room</TabButton>
-          </div>
+      <Card className="home-entry p-5 sm:p-7">
+        <div className="home-tabs" aria-label="Room options">
+          <button type="button" aria-pressed={joining} onClick={() => setMode("join")}>Join room</button>
+          <button type="button" aria-pressed={!joining} onClick={() => setMode("create")}>Create room</button>
+        </div>
 
-          <div className="mt-6 space-y-4">
-            <Input
-              ref={nameRef}
-              label="Your name"
-              placeholder="e.g. Alex"
-              maxLength={24}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoComplete="nickname"
-            />
-
-            {mode === "join" ? (
-              <>
-                <Input
-                  label="Room code"
-                  placeholder="ABCD"
-                  maxLength={8}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.toUpperCase())}
-                  onKeyDown={(e) => { if (e.key === "Enter" && nameOk && codeOk && !busy) onJoin({ name: name.trim(), code }); }}
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                />
-                <Button
-                  className="w-full"
-                  disabled={!nameOk || !codeOk || busy}
-                  onClick={() => onJoin({ name: name.trim(), code })}
-                >
-                  {busy ? "Joining..." : "Join game"}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Select label="Edition" value={edition} onChange={(e) => setEdition(e.target.value)}>
-                  <option value="simple">Simple (Mafia, Doctor, Civilians)</option>
-                  <option value="grandma">Grandma (adds Grandma)</option>
-                </Select>
-                <Button
-                  className="w-full"
-                  disabled={!nameOk || busy}
-                  onClick={() => onCreate({ name: name.trim(), edition })}
-                >
-                  {busy ? "Creating..." : "Create room"}
-                </Button>
-              </>
-            )}
+        <form className="mt-6 space-y-4" onSubmit={submit}>
+          <Input ref={nameRef} label="Display name" placeholder="e.g. Alex" maxLength={24}
+            value={name} onChange={(event) => setName(event.target.value)} autoComplete="nickname" />
+          {joining ? (
+            <Input label="Room code" placeholder="ABCD" maxLength={8} value={code}
+              onChange={(event) => setCode(event.target.value.toUpperCase())}
+              autoCapitalize="characters" spellCheck={false} />
+          ) : (
+            <Select label="Edition" value={edition} onChange={(event) => setEdition(event.target.value)}>
+              <option value="simple">Simple · Mafia, Doctor, Civilians</option>
+              <option value="grandma">Grandma · Adds the Grandma role</option>
+            </Select>
+          )}
+          <div className="rules-consent">
+            <input id="agree-rules" type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
+            <div>
+              <label htmlFor="agree-rules">I agree to the game rules.</label>
+              <a href="#game-rules">Read the rules</a>
+            </div>
           </div>
-        </Card>
-      </div>
+          <Button type="submit" className="w-full" disabled={!canSubmit}>
+            {busy ? (joining ? "Joining…" : "Creating…") : (joining ? "Join game" : "Create room")}
+          </Button>
+        </form>
+      </Card>
+
+      <section id="game-rules" className="rules-board" aria-labelledby="rules-heading">
+        <h2 id="rules-heading">Rules of the game</h2>
+        <dl>
+          {RULES.map(([heading, description]) => (
+            <div key={heading}>
+              <dt>{heading}</dt>
+              <dd>{description}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
     </div>
-  );
-}
-
-function InfoPill({ label, value }) {
-  return (
-    <div className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">
-      <div className="text-xs uppercase tracking-wide text-slate-500">{label}</div>
-      <div className="mt-1 text-sm font-semibold text-slate-200">{value}</div>
-    </div>
-  );
-}
-
-function TabButton({ active, children, ...props }) {
-  return (
-    <button
-      className={`flex-1 rounded-lg px-3 py-2.5 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${active ? "bg-indigo-500 text-white" : "text-slate-300 hover:bg-slate-800"}`}
-      {...props}
-    >
-      {children}
-    </button>
   );
 }

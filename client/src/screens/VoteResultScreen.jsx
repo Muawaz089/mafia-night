@@ -1,70 +1,31 @@
 import React from "react";
 import { Badge, Card } from "../components/ui.jsx";
 import { Timer } from "../components/Timer.jsx";
-
-function nameOf(view, id) {
-  return view?.players?.find((p) => p.id === id)?.name || "Unknown";
-}
+import { OutcomeScene } from "../components/OutcomeScene.jsx";
+import { PublicRoster, playerName } from "../components/PublicResults.jsx";
+import { VoteTally } from "../components/VoteTally.jsx";
 
 export default function VoteResultScreen({ view }) {
-  const totals = view?.vote?.totals || {};
-  const eliminatedId = view?.vote?.eliminatedId;
-  const rows = Object.entries(totals)
-    .map(([playerId, count]) => ({ playerId, name: nameOf(view, playerId), count }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-
+  const eliminatedId = view.vote?.eliminatedId;
   return (
-    <div className="grid flex-1 gap-6 lg:grid-cols-[1fr_0.9fr]">
-      <Card className="p-6 sm:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="result-layout">
+      <Card className="p-5 sm:p-7">
+        <div className="result-heading">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-violet-300">Vote result</p>
-            <h2 className="mt-2 text-3xl font-black text-white">
-              {eliminatedId ? `${nameOf(view, eliminatedId)} was eliminated` : "Nobody was eliminated"}
-            </h2>
-            <p className="mt-2 text-sm text-slate-400">
-              {eliminatedId ? "The player with the most votes is out. Their role is now public." : "The vote was tied or everyone abstained."}
-            </p>
+            <p className="game-kicker">Day {view.round} · Voting closed</p>
+            <h2>The verdict</h2>
           </div>
-          <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
+          <Timer phaseEndsAt={view.phaseEndsAt} paused={view.paused} />
         </div>
-
-        <div className="mt-6">
-          <div className="text-sm font-semibold text-slate-200">Vote totals</div>
-          {rows.length === 0 ? (
-            <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-4 text-sm text-slate-400">
-              No votes were cast.
-            </div>
-          ) : (
-            <div className="mt-3 space-y-2">
-              {rows.map((r) => (
-                <div key={r.playerId} className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">
-                  <div className="flex items-center gap-3">
-                    <span className="font-medium text-slate-100">{r.name}</span>
-                    {r.playerId === eliminatedId && <Badge tone="red">Eliminated</Badge>}
-                  </div>
-                  <div className="text-sm font-semibold text-slate-200">{r.count} vote{r.count === 1 ? "" : "s"}</div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        {!view.me?.alive && <Badge className="mb-4">Spectating</Badge>}
+        {eliminatedId ? (
+          <OutcomeScene kind="caught" title={`${playerName(view, eliminatedId)} was caught`} detail="The town voted out a Mafia player." />
+        ) : (
+          <OutcomeScene kind="escape" title="The Mafia slip away" detail="Nobody was eliminated by the vote." />
+        )}
+        <VoteTally players={view.players} totals={view.vote?.totals} eliminatedId={eliminatedId} />
       </Card>
-
-      <Card className="p-6 sm:p-8">
-        <h3 className="text-lg font-bold text-white">Players</h3>
-        <div className="mt-4 space-y-2">
-          {(view?.players || []).map((p) => (
-            <div key={p.id} className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">
-              <div>
-                <div className="font-medium text-slate-100">{p.name}{p.id === view?.me?.id ? <span className="text-slate-400"> (you)</span> : ""}</div>
-                <div className="text-xs text-slate-500">{p.alive ? "Alive" : `Eliminated · ${p.roleId || "role"}`}</div>
-              </div>
-              <Badge tone={p.alive ? "green" : "slate"}>{p.alive ? "Alive" : "Out"}</Badge>
-            </div>
-          ))}
-        </div>
-      </Card>
+      <PublicRoster view={view} />
     </div>
   );
 }

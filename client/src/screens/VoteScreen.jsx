@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import { Badge, Banner, Button, Card } from "../components/ui.jsx";
 import { Timer } from "../components/Timer.jsx";
 import { CLIENT_EVENTS } from "../../../shared/events.js";
@@ -6,17 +6,21 @@ import { CLIENT_EVENTS } from "../../../shared/events.js";
 export default function VoteScreen({ view, api }) {
   const [selected, setSelected] = useState(undefined); // undefined = not chosen, null = abstain, string = targetId
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [msg, setMsg] = useState("");
   const hasVoted = !!view?.vote?.hasVoted;
   const meId = view?.me?.id;
-
-  const targets = useMemo(() => (view?.players || []).filter((p) => p.alive && p.id !== meId), [view, meId]);
+  const targets = view.players.filter((player) => player.alive && player.id !== meId);
+  const unavailable = view.players.filter((player) => !player.alive || player.id === meId);
+  const selectedPlayer = targets.find((player) => player.id === selected);
+  const canSubmit = view.vote?.canVote && !view.paused && !busy && (selected === null || selectedPlayer);
 
   async function submit() {
-    if (selected === undefined) return;
+    if (!canSubmit) return;
     setBusy(true); setMsg("");
     const res = await api(CLIENT_EVENTS.VOTE_CAST, { targetId: selected });
     if (!res?.ok) setMsg(res?.error?.message || "Could not submit vote.");
+    else setEditing(false);
     setBusy(false);
   }
 
@@ -32,8 +36,11 @@ export default function VoteScreen({ view, api }) {
           <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
 
-        {hasVoted ? (
-          <Banner tone="ok" className="mt-6">Vote submitted. Waiting for other players...</Banner>
+        {hasVoted && !editing ? (
+          <div className="mt-6 space-y-3">
+            <Banner tone="ok">Vote submitted. Waiting for other players...</Banner>
+            <Button variant="secondary" onClick={() => setEditing(true)} disabled={view.paused}>Change vote</Button>
+          </div>
         ) : (
           <>
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -42,6 +49,8 @@ export default function VoteScreen({ view, api }) {
                 return (
                   <button
                     key={p.id}
+                    type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setSelected(p.id)}
                     className={`flex min-h-[56px] items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${isSelected ? "border-violet-400 bg-violet-950/40 text-white ring-2 ring-violet-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"}`}
                   >
@@ -54,6 +63,8 @@ export default function VoteScreen({ view, api }) {
 
             <div className="mt-4">
               <button
+                type="button"
+                aria-pressed={selected === null}
                 onClick={() => setSelected(null)}
                 className={`flex min-h-[52px] w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${selected === null ? "border-slate-500 bg-slate-800 text-white ring-2 ring-slate-500/30" : "border-slate-800 bg-slate-950/20 text-slate-300 hover:bg-slate-900"}`}
               >
@@ -62,13 +73,13 @@ export default function VoteScreen({ view, api }) {
               </button>
             </div>
 
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Button onClick={submit} disabled={selected === undefined || busy} className="w-full sm:w-auto">
+            <div className="sticky bottom-2 z-10 mt-4 flex items-center justify-between gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 sm:static">
+              <span className="min-w-0 break-words text-sm text-slate-200" aria-live="polite">
+                {selectedPlayer ? `Selected: ${selectedPlayer.name}` : selected === null ? "Abstaining" : "Select a player or abstain"}
+              </span>
+              <Button onClick={submit} disabled={!canSubmit} className="shrink-0">
                 {busy ? "Submitting..." : "Submit vote"}
               </Button>
-              <span className="text-sm text-slate-400">
-                {selected === undefined ? "Pick a player or abstain." : selected === null ? "You are abstaining." : "Ready to submit."}
-              </span>
             </div>
             {msg && <Banner tone="error" className="mt-4">{msg}</Banner>}
           </>
@@ -81,7 +92,16 @@ export default function VoteScreen({ view, api }) {
           <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">You cannot vote for yourself.</li>
           <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">Individual votes are never revealed.</li>
           <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">Only total votes per player are shown after voting.</li>
-          <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">A tie means nobody is eliminated.</li>
+          <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">A Mafia player is eliminated only if they receive the most votes outright.</li>
+        </ul>
+        <h3 className="mt-6 text-sm font-semibold text-slate-200">Ineligible this round</h3>
+        <ul className="mt-2 space-y-2">
+          {unavailable.map((player) => (
+            <li key={player.id} className="flex flex-wrap items-baseline justify-between gap-x-3 px-1 text-sm text-slate-400">
+              <span>{player.name}{player.id === meId ? " (you)" : ""}</span>
+              <span>{player.alive ? "Self-votes are disabled" : "Eliminated"}</span>
+            </li>
+          ))}
         </ul>
       </Card>
     </div>

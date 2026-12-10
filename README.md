@@ -1,8 +1,9 @@
 # Mafia Night
 
-Mobile-friendly multiplayer web version of the Mafia social deduction party game (6–15 players, one shared room, no separate human Host required).
+Mobile-friendly multiplayer web version of the Mafia social deduction party game (6–30 players, one shared room, no separate human Host required).
 
 - **Editions**: Simple (Mafia, Doctor, Civilians) and Grandma (adds Grandma).
+- **Rules notes**: The Doctor may not save the same person on two consecutive nights; parity no longer ends the game early.
 - **Server-authoritative**: Roles, night actions, and individual votes never leave the server to unauthorized clients.
 - **Built-in Moderator**: Automatic role dealing, server-side timers, hold-to-reveal cards, shared-device narration cues (with browser text-to-speech fallback), QR code join, and automatic win checks.
 
@@ -20,19 +21,26 @@ npm run build
 ```
 
 ### Run in Development Mode
-Starts the backend with `DEV_MODE=1` (enables lobby bots, manual role assignment, and `minPlayers = 3` for solo testing) alongside the Vite dev server:
+Starts the backend with `DEV_MODE=1` (adds manual role assignment and `minPlayers = 3` for solo testing) alongside the Vite dev server:
 
 ```bash
 npm run dev
 ```
 
 - Open `http://localhost:5173` on your laptop.
+- The invite QR/link automatically uses the laptop's LAN address, so phones can scan it directly.
 - Production server-only mode (serves the built React app from `client/dist`):
   ```bash
   npm run build
   npm start
   ```
   Open `http://localhost:3000`.
+
+### Practice Bots
+The creator can add server-driven bots in the Lobby in **every mode**. Bots follow the same rules and make random legal moves, so a small group (or one person) can fill the remaining seats. Bots never receive hidden information.
+
+- `BOTS=0 npm start` disables bots.
+- `DEV_MODE=1` additionally allows manual role assignment and lowers the minimum to 3 players.
 
 ---
 
@@ -50,14 +58,26 @@ npm run dev
    ```
 3. Open `http://localhost:3000` (or the LAN URL) on the host laptop/phone and **Create room**.
 4. In the Lobby, a **QR code** and invite link are displayed automatically (using your laptop's LAN IP when accessed from `localhost`). Players scan the QR code with their phone cameras or enter the 4-letter room code.
+5. If the QR/link shows the wrong address (VPN, Docker, or a second network adapter), set it explicitly before starting the server:
+   ```bash
+   LAN_HOST=192.168.1.42 npm start
+   ```
+   The server prefers real Wi-Fi/Ethernet private addresses over virtual adapters, but `LAN_HOST` always wins.
 
 ### Narration Audio Tip
-- Narration cues (`night_start`, `mafia_wake`, `mafia_sleep`, `doctor_wake`, `doctor_sleep`, `dawn`, `vote_start`) play **only on the room creator's device** so player phones stay silent and don't leak who is acting.
-- Tapping **Start game** (or **Test voice** in the Lobby) unlocks browser audio. If recorded clips (`/audio/<cue>.mp3` in `client/public/audio/`) are absent, the browser's built-in text-to-speech speaks the cues automatically.
+- The host device plays the complete narration. On a phone that joined the room, tap **Enable public voice** to hear dawn and voting announcements. Private night instructions play on the host device.
+- Night and vote results are spoken with player names (for example, “The mafia attacked Mia. The doctor saved Mia, so Mia lives.”). The server synthesizes the text, with browser speech and generic recorded clips as fallbacks.
+- The lobby's **Test voice** button plays the bundled `dawn` clip and reports whether it used a recorded clip, speech synthesis, or no available voice.
+- Recorded clips live in `client/public/audio/`. If a clip is missing, the browser's built-in speech synthesis is used as a fallback (when the device has a speech engine installed).
+- Tapping **Start game** (or **Test voice** in the Lobby) unlocks browser audio.
+- The host can choose the Mafia count in the lobby (Auto scales with player count; manual values are clamped to a legal range). The game continues after Mafia parity until one side is completely eliminated.
 
 ### Troubleshooting Local Network Play
 - **Windows / macOS Firewall**: Allow incoming TCP connections on port `3000` (or Node.js) when prompted, or set the Wi-Fi network profile to Private.
 - **Campus / Public Wi-Fi blocks device-to-device traffic (AP/Client Isolation)**: If phones cannot reach `http://<laptop-ip>:3000`, turn on a **mobile hotspot** on one phone, connect the laptop and players' phones to that hotspot, and restart `npm start`.
+- **Wrong invite address**: If the lobby shows a `172.x`, `10.x`, or VPN address that phones cannot open, restart with `LAN_HOST=<your real LAN IP>`. You can also open the lobby through the LAN URL instead of `localhost`; then the invite link reuses that exact origin.
+- **Dev mode uses port 5173**: With `npm run dev`, share `http://<laptop-ip>:5173/?code=...` (Vite), not port 3000. The QR code handles this automatically.
+- **"Client build is missing"**: Run `npm run build` before `npm start`, or use `npm run dev`.
 - **Custom port**:
   ```bash
   PORT=8080 npm start
@@ -74,7 +94,9 @@ Mafia Night uses **WebSockets (Socket.IO)** and stores active rooms **in memory*
 - **Start command**: `npm start`
 - **Environment variables**:
   - `PORT`: Provided automatically by most cloud platforms (defaults to `3000`).
-  - Do **not** set `DEV_MODE=1` in production so rooms enforce the real 6–15 player limits and hide dev bot/role tools.
+  - `LAN_HOST` is only useful for local LAN play; leave it unset in the cloud.
+  - `BOTS=0` hides practice bots; by default the host may fill empty seats with bots.
+  - Do **not** set `DEV_MODE=1` in production. Rooms then enforce the real 6–30 player limits and manual role tools stay hidden.
 - **Scaling**: Keep **1 instance** (single process), because room state is held in memory (`Map`).
 - **Health check endpoint**: `GET /health` returns `{ ok: true, lanIps: [...] }`.
 
@@ -109,7 +131,7 @@ npm test
 Runs unit tests (setup, night resolution, voting, win check, QR code generation, narration cue transitions, simulation sanity) and full Socket.IO integration tests (hidden-information leak checks, reconnect/rejoin, host controls).
 
 ### Bot Balance Simulation
-Plays thousands of pure-engine games across player counts 6–15 for both Simple and Grandma editions and compares balance tuning variants:
+Plays thousands of pure-engine games across player counts 6–30 for both Simple and Grandma editions and compares balance tuning variants:
 
 ```bash
 npm run sim

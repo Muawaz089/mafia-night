@@ -17,7 +17,7 @@ function eventText(view, e) {
     case "NobodyDied":
       return "Nobody died last night.";
     case "VoteResult":
-      return e.eliminatedId ? `${nameOf(view, e.eliminatedId)} was eliminated by vote.` : "Vote tied: nobody eliminated.";
+      return e.eliminatedId ? `${nameOf(view, e.eliminatedId)} was eliminated by vote.` : "Nobody was eliminated by the vote.";
     case "GameOver":
       return `Game over: ${e.winner} wins.`;
     default:

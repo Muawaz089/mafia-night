@@ -1,20 +1,24 @@
 import React, { useState } from "react";
 import { Badge, Button } from "./ui.jsx";
 import { CLIENT_EVENTS, PHASES } from "../../../shared/events.js";
-import { initAudio, isNarrationEnabled, setNarrationEnabled } from "../audio/narrator.js";
+import { initAudio, isAudioUnlocked, isNarrationEnabled, setNarrationEnabled } from "../audio/narrator.js";
 
 export function HostControls({ view, api }) {
+  const phase = view?.phase;
+  if (!view?.creatorId || view.creatorId !== view.me?.id || !phase || phase === PHASES.LOBBY || phase === PHASES.GAME_OVER) {
+    return null;
+  }
+  return <ActiveHostControls key={view.creatorId} view={view} api={api} />;
+}
+
+function ActiveHostControls({ view, api }) {
   const [busy, setBusy] = useState("");
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [narrationOn, setNarrationOn] = useState(() => isNarrationEnabled());
   const [msg, setMsg] = useState("");
 
-  const isCreator = view?.creatorId && view?.creatorId === view?.me?.id;
-  const phase = view?.phase;
-  const isActiveGame =
-    phase && phase !== PHASES.LOBBY && phase !== PHASES.GAME_OVER;
-
-  if (!isCreator || !isActiveGame) return null;
+  const phase = view.phase;
+  const voiceReady = narrationOn && isAudioUnlocked();
 
   async function run(key, event, payload = {}) {
     setBusy(key);
@@ -26,22 +30,28 @@ export function HostControls({ view, api }) {
     if (key === "restart") setConfirmRestart(false);
   }
 
-  function toggleNarration() {
-    const next = !narrationOn;
-    if (next) initAudio();
-    setNarrationEnabled(next);
-    setNarrationOn(next);
+  async function toggleNarration() {
+    if (voiceReady) {
+      setNarrationEnabled(false);
+      setNarrationOn(false);
+      setMsg("");
+      return;
+    }
+    setNarrationEnabled(true);
+    setNarrationOn(true);
+    const unlocked = await initAudio();
+    setMsg(unlocked ? "Narration will play on this device." : "This browser blocked audio. Tap Enable voice to try again.");
   }
 
   return (
-    <div className="mb-4 rounded-2xl border border-slate-800 bg-slate-900/90 px-4 py-3">
+    <div className="host-panel mb-4 rounded-2xl border px-3 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Badge tone="amber">Host controls</Badge>
           {view.paused && <Badge tone="red">Paused</Badge>}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="host-actions flex flex-wrap items-center gap-1.5">
           <Button
             variant="secondary"
             className="min-h-[40px] px-3 py-1.5 text-xs"
@@ -77,7 +87,7 @@ export function HostControls({ view, api }) {
             onClick={toggleNarration}
             title="Toggle narration audio on this host device"
           >
-            {narrationOn ? "🔊 Narration on" : "🔇 Narration muted"}
+            {voiceReady ? "Mute voice" : "Enable voice"}
           </Button>
 
           {!confirmRestart ? (
@@ -111,7 +121,7 @@ export function HostControls({ view, api }) {
           )}
         </div>
       </div>
-      {msg && <p className="mt-2 text-xs text-rose-300">{msg}</p>}
+      {msg && <p className="mt-2 text-xs text-slate-300" role="status">{msg}</p>}
     </div>
   );
 }

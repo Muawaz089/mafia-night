@@ -8,22 +8,62 @@ import { CLIENT_EVENTS, SERVER_EVENTS } from "../shared/events.js";
 import { RoomManager } from "./rooms.js";
 import { ACTIONS } from "./engine/game.js";
 import { getLanIps } from "./config/network.js";
+import { createTtsService, normalizeText } from "./tts.js";
 
 export function createAppServer({ logger = console } = {}) {
   const app = express();
+  const tts = createTtsService({ logger });
   app.get("/health", (_req, res) => {
-    res.json({ ok: true, lanIps: getLanIps() });
+    res.json({ ok: true, lanIps: getLanIps(), tts: tts.enabled });
+  });
+
+  // Dynamic narration (night results, vote results) needs speech synthesis for
+  // arbitrary player names. The host device plays the result, so this stays
+  // same-origin and needs no API key.
+  app.get("/api/tts", async (req, res) => {
+    const text = normalizeText(req.query.text);
+    if (!text) return res.status(400).type("text/plain").send("Missing text.");
+    try {
+      const audio = await tts.synthesize(text);
+      if (!audio) return res.status(503).type("text/plain").send("Speech synthesis unavailable.");
+      res.set("Content-Type", audio.contentType);
+      res.set("Cache-Control", "public, max-age=86400");
+      return res.send(audio.buffer);
+    } catch {
+      return res.status(503).type("text/plain").send("Speech synthesis unavailable.");
+    }
   });
 
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
   const clientDist = path.resolve(__dirname, "../client/dist");
-  if (fs.existsSync(clientDist)) {
+  const hasClientBuild = fs.existsSync(path.join(clientDist, "index.html"));
+  if (hasClientBuild) {
     app.use(express.static(clientDist));
+    // Missing audio should be a clean 404, not the SPA's index.html (which
+    // makes <audio> fail with a confusing decode error).
+    app.use((req, res, next) => {
+      if (req.method === "GET" && req.path.startsWith("/audio/")) {
+        return res.status(404).type("text/plain").send("Audio clip not found.");
+      }
+      next();
+    });
     app.use((req, res, next) => {
       if (req.method !== "GET") return next();
       if (req.path.startsWith("/socket.io")) return next();
       if (req.path === "/health") return next();
       res.sendFile(path.join(clientDist, "index.html"));
+    });
+  } else {
+    // A fresh checkout without `npm run build` should explain itself instead
+    // of returning a bare 404 to every phone that opens the LAN URL.
+    app.get("/", (_req, res) => {
+      res
+        .status(200)
+        .type("text/plain")
+        .send(
+          "Mafia Night server is running, but the client build is missing.\n" +
+            "Run `npm run build` and restart, or use `npm run dev` and open the Vite URL.\n"
+        );
     });
   }
 
@@ -38,6 +78,7 @@ export function createAppServer({ logger = console } = {}) {
     socket.on(CLIENT_EVENTS.ROOM_CREATE, (payload, ack) => rooms.createRoom(socket, payload, ack));
     socket.on(CLIENT_EVENTS.ROOM_JOIN, (payload, ack) => rooms.joinRoom(socket, payload, ack));
     socket.on(CLIENT_EVENTS.ROOM_REJOIN, (payload, ack) => rooms.rejoinRoom(socket, payload, ack));
+    socket.on(CLIENT_EVENTS.ROOM_LEAVE, (payload, ack) => rooms.leaveRoom(socket, payload, ack));
     socket.on(CLIENT_EVENTS.ROOM_SETTINGS, (payload, ack) => rooms.setSettings(socket, payload, ack));
     socket.on(CLIENT_EVENTS.GAME_START, (payload, ack) => rooms.startGame(socket, payload, ack));
 
@@ -50,13 +91,16 @@ export function createAppServer({ logger = console } = {}) {
     socket.on(CLIENT_EVENTS.NIGHT_SAVE, (payload, ack) =>
       rooms.submitAction(socket, ACTIONS.NIGHT_SAVE, payload, ack)
     );
+    socket.on(CLIENT_EVENTS.NIGHT_SAVE_LOCK, (payload, ack) =>
+      rooms.submitAction(socket, ACTIONS.NIGHT_SAVE_LOCK, payload, ack)
+    );
     socket.on(CLIENT_EVENTS.VOTE_CAST, (payload, ack) =>
       rooms.submitAction(socket, ACTIONS.VOTE_CAST, payload, ack)
     );
 
     // Allow clients to confirm role reveal (not in protocol table, but engine supports it;
     // server also auto-advances by timer).
-    socket.on("role:confirm", (payload, ack) =>
+    socket.on(CLIENT_EVENTS.ROLE_CONFIRM, (payload, ack) =>
       rooms.submitAction(socket, ACTIONS.CONFIRM_ROLE, payload, ack)
     );
 
@@ -66,7 +110,7 @@ export function createAppServer({ logger = console } = {}) {
     socket.on(CLIENT_EVENTS.HOST_RESTART, (payload, ack) => rooms.hostRestart(socket, payload, ack));
     socket.on(CLIENT_EVENTS.HOST_EXTEND, (payload, ack) => rooms.hostExtend(socket, payload, ack));
 
-    // Dev tools (server enforces dev-mode)
+    // Practice bots (available unless BOTS=0). Manual role tools are dev-only.
     socket.on("dev:addBot", (payload, ack) => rooms.devAddBot(socket, payload, ack));
     socket.on("dev:removeBot", (payload, ack) => rooms.devRemoveBot(socket, payload, ack));
     socket.on("dev:fillBots", (payload, ack) => rooms.devFillBots(socket, payload, ack));
@@ -87,10 +131,17 @@ export async function startServer({ port = process.env.PORT || 3000, logger = co
   const actualPort = typeof address === "object" && address ? address.port : port;
   logger.log?.(`Mafia Night server listening on port ${actualPort}`);
   const lanIps = getLanIps();
+  const clientPort = process.env.DEV_CLIENT_PORT || actualPort;
   if (lanIps.length > 0) {
-    logger.log?.(`Local network URLs: ${lanIps.map((ip) => `http://${ip}:${actualPort}`).join(", ")}`);
+    logger.log?.(`Local network URLs: ${lanIps.map((ip) => `http://${ip}:${clientPort}`).join(", ")}`);
+  } else {
+    logger.warn?.("No LAN IPv4 address found. Players on other devices may need a hotspot or LAN_HOST override.");
   }
-  if (isDev) logger.log?.("DEV_MODE enabled: dev tools and min players=3 are active.");
+  const clientIndex = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../client/dist/index.html");
+  if (!process.env.DEV_CLIENT_PORT && !fs.existsSync(clientIndex)) {
+    logger.warn?.("client/dist is missing: run `npm run build` before `npm start`, or use `npm run dev`.");
+  }
+  if (isDev) logger.log?.("DEV_MODE enabled: manual role tools and min players=3 are active.");
   return { app, httpServer, io, rooms, port: actualPort };
 }
 

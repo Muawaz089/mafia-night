@@ -59,11 +59,11 @@ describe("setup", () => {
     expect(r.error.code).toBe("INVALID_PLAYER_COUNT");
   });
 
-  it("rejects starting with more than 15 players", () => {
+  it("supports up to 30 players and rejects the 31st", () => {
     let game = createGame({ code: "ROOM" }).value;
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 31; i++) {
       const r = addPlayer(game, { id: `p${i}`, name: `P${i}` });
-      if (i < 15) {
+      if (i < 30) {
         expect(r.ok).toBe(true);
         game = r.value;
       } else {
@@ -71,6 +71,18 @@ describe("setup", () => {
         expect(r.error.code).toBe("ROOM_FULL");
       }
     }
+    expect(game.players).toHaveLength(30);
+  });
+
+  it("starts a full 30-player game with valid role counts", () => {
+    const game = makeGame(30, EDITIONS.GRANDMA);
+    const r = startGame(game, { rng: () => 0 });
+    expect(r.ok).toBe(true);
+    const roles = r.value.players.map((p) => p.roleId);
+    expect(roles.filter((x) => x === ROLE_IDS.MAFIA)).toHaveLength(6);
+    expect(roles.filter((x) => x === ROLE_IDS.DOCTOR)).toHaveLength(1);
+    expect(roles.filter((x) => x === ROLE_IDS.GRANDMA)).toHaveLength(1);
+    expect(roles.filter((x) => x === ROLE_IDS.CIVILIAN)).toHaveLength(22);
   });
 
   it("builds role list for 6-player simple edition", () => {
@@ -102,19 +114,41 @@ describe("setup", () => {
     expect(roles.filter((r) => r === ROLE_IDS.CIVILIAN)).toHaveLength(6);
   });
 
-  it("builds role list for 15-player simple edition", () => {
+  it("builds role list for 15-player simple edition (3 mafia auto)", () => {
     const roles = buildRoleList(EDITIONS.SIMPLE, 15);
-    expect(roles.filter((r) => r === ROLE_IDS.MAFIA)).toHaveLength(2);
+    expect(roles.filter((r) => r === ROLE_IDS.MAFIA)).toHaveLength(3);
     expect(roles.filter((r) => r === ROLE_IDS.DOCTOR)).toHaveLength(1);
-    expect(roles.filter((r) => r === ROLE_IDS.CIVILIAN)).toHaveLength(12);
+    expect(roles.filter((r) => r === ROLE_IDS.CIVILIAN)).toHaveLength(11);
   });
 
-  it("builds role list for 15-player grandma edition", () => {
+  it("builds role list for 15-player grandma edition (3 mafia auto)", () => {
     const roles = buildRoleList(EDITIONS.GRANDMA, 15);
-    expect(roles.filter((r) => r === ROLE_IDS.MAFIA)).toHaveLength(2);
+    expect(roles.filter((r) => r === ROLE_IDS.MAFIA)).toHaveLength(3);
     expect(roles.filter((r) => r === ROLE_IDS.DOCTOR)).toHaveLength(1);
     expect(roles.filter((r) => r === ROLE_IDS.GRANDMA)).toHaveLength(1);
-    expect(roles.filter((r) => r === ROLE_IDS.CIVILIAN)).toHaveLength(11);
+    expect(roles.filter((r) => r === ROLE_IDS.CIVILIAN)).toHaveLength(10);
+  });
+
+  it("honours an explicit host mafia count", () => {
+    const roles = buildRoleList(EDITIONS.SIMPLE, 20, 5);
+    expect(roles.filter((r) => r === ROLE_IDS.MAFIA)).toHaveLength(5);
+    expect(roles.filter((r) => r === ROLE_IDS.DOCTOR)).toHaveLength(1);
+    expect(roles.filter((r) => r === ROLE_IDS.CIVILIAN)).toHaveLength(14);
+  });
+
+  it("clamps an explicit mafia count to a legal range", () => {
+    // 6 players simple: max is 4 with doctor + at least one civilian.
+    expect(buildRoleList(EDITIONS.SIMPLE, 6, 99).filter((r) => r === ROLE_IDS.MAFIA)).toHaveLength(4);
+    expect(buildRoleList(EDITIONS.SIMPLE, 6, -3).filter((r) => r === ROLE_IDS.MAFIA)).toHaveLength(1);
+  });
+
+  it("uses the selected mafia count when the game starts", () => {
+    let game = createGame({ code: "ROOM", edition: EDITIONS.SIMPLE, settings: { mafiaCount: 4 } }).value;
+    for (let i = 0; i < 20; i++) {
+      game = addPlayer(game, { id: `p${i}`, name: `P${i}` }).value;
+    }
+    const started = startGame(game, { rng: () => 0 }).value;
+    expect(started.players.filter((p) => p.roleId === ROLE_IDS.MAFIA)).toHaveLength(4);
   });
 
   it("deals roles randomly on start and moves to role reveal", () => {

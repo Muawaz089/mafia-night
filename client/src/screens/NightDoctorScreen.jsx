@@ -17,7 +17,15 @@ export default function NightDoctorScreen({ view, api }) {
     setBusy("");
   }
 
+  async function finishNight() {
+    setBusy("lock"); setMsg("");
+    const res = await api(CLIENT_EVENTS.NIGHT_SAVE_LOCK, {});
+    if (!res?.ok) setMsg(res?.error?.message || "Could not finish the night.");
+    setBusy("");
+  }
+
   const savedName = targets.find((p) => p.id === mySave)?.name || view?.players?.find((p) => p.id === mySave)?.name;
+  const lastSaveTargetId = view?.night?.lastSaveTargetId || null;
 
   return (
     <div className="grid flex-1 gap-6 lg:grid-cols-[1fr_0.9fr]">
@@ -26,7 +34,11 @@ export default function NightDoctorScreen({ view, api }) {
           <div>
             <p className="text-sm font-semibold uppercase tracking-[0.2em] text-emerald-300">Night · Doctor</p>
             <h2 className="mt-2 text-3xl font-black text-white">Choose someone to save</h2>
-            <p className="mt-2 text-sm text-slate-400">You may save any living player, including yourself.</p>
+            <p className="mt-2 text-sm text-slate-400">
+              {lastSaveTargetId
+                ? "That player was saved last night and cannot be saved again tonight."
+                : "You may save any living player, including yourself."}
+            </p>
           </div>
           <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
@@ -35,21 +47,47 @@ export default function NightDoctorScreen({ view, api }) {
           {targets.map((p) => {
             const selected = p.id === mySave;
             const isSelf = p.id === view?.me?.id;
+            const blocked = p.id === lastSaveTargetId;
             return (
               <button
                 key={p.id}
                 onClick={() => save(p.id)}
-                disabled={busy !== ""}
-                className={`flex min-h-[56px] items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed ${selected ? "border-emerald-400 bg-emerald-950/40 text-white ring-2 ring-emerald-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"}`}
+                disabled={busy !== "" || blocked}
+                title={blocked ? "That player was saved last night and cannot be saved again tonight." : undefined}
+                className={`flex min-h-[56px] items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed ${blocked ? "border-slate-900 bg-slate-950/20 text-slate-500 opacity-60" : selected ? "border-emerald-400 bg-emerald-950/40 text-white ring-2 ring-emerald-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"}`}
               >
                 <span className="font-semibold">
                   {p.name}
                   {isSelf && <span className="text-slate-400"> (you)</span>}
                 </span>
-                {selected && <Badge tone="green">Saved</Badge>}
+                {blocked ? (
+                  <Badge tone="slate">Unavailable</Badge>
+                ) : (
+                  selected && <Badge tone="green">Saved</Badge>
+                )}
               </button>
             );
           })}
+        </div>
+
+        {targets.length === 0 && (
+          <Banner tone="warn" className="mt-6">No living players to save.</Banner>
+        )}
+
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <Button
+            variant={mySave ? "primary" : "secondary"}
+            className="w-full sm:w-auto"
+            onClick={finishNight}
+            disabled={busy !== ""}
+          >
+            {busy === "lock" ? "Ending night..." : mySave ? "Confirm save & continue" : "Skip save & continue"}
+          </Button>
+          <div className="text-sm text-slate-400">
+            {mySave
+              ? `Saving ${savedName}. Confirm when you are ready, or the timer will end the night.`
+              : "No one selected. Confirm to end the night without a save."}
+          </div>
         </div>
 
         {msg && <Banner tone="error" className="mt-4">{msg}</Banner>}
@@ -61,11 +99,11 @@ export default function NightDoctorScreen({ view, api }) {
           <div className="text-xs uppercase tracking-wide text-slate-500">Current save</div>
           <div className="mt-2 text-xl font-bold text-slate-100">{savedName || "No one selected"}</div>
           <p className="mt-3 text-sm text-slate-400">
-            You can change your choice until the night ends. If you select no one, no save is made.
+            Pick a player, then confirm to resolve the night immediately. You can change your choice until you confirm; the timer will end the night automatically.
           </p>
         </div>
         <Banner tone="info" className="mt-4">
-          A successful save is announced at dawn. A wasted save is silent.
+          A successful save is announced at dawn. If you save the same player the mafia attacked, that player lives. The same player cannot be saved on two consecutive nights.
         </Banner>
       </Card>
     </div>

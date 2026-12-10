@@ -7,7 +7,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "sim": "node tests/sim/simulate.js --games=2000",
-    "dev": "concurrently -k \"cross-env DEV_MODE=1 node server/index.js\" \"vite\"",
+    "dev": "concurrently -k \"cross-env DEV_MODE=1 DEV_CLIENT_PORT=5173 node server/index.js\" \"vite\"",
     "dev:server": "cross-env DEV_MODE=1 node server/index.js",
     "dev:client": "vite",
     "build": "vite build",

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Badge, Banner, Button, Card } from "../components/ui.jsx";
 import { Timer } from "../components/Timer.jsx";
+import { CLIENT_EVENTS } from "../../../shared/events.js";
 
 const ROLE_INFO = {
   mafia: {
@@ -47,7 +48,7 @@ export default function RoleRevealScreen({ view, api }) {
 
   async function confirmRole() {
     setConfirmedLocal(true);
-    await api("role:confirm", {});
+    await api(CLIENT_EVENTS.ROLE_CONFIRM, {});
   }
 
   function onPointerDown(e) {
@@ -102,24 +103,22 @@ export default function RoleRevealScreen({ view, api }) {
               onKeyDown={onKeyDown}
               onKeyUp={onKeyUp}
               onContextMenu={(e) => e.preventDefault()}
-              className={`relative flex min-h-[240px] w-full max-w-md select-none touch-none items-center justify-center rounded-3xl border px-6 py-10 text-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-400 ${
+              className={`role-card relative flex min-h-[240px] w-full max-w-md select-none touch-none items-center justify-center rounded-3xl border px-6 py-10 text-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-400 ${
                 revealed
                   ? `border-slate-600 bg-slate-900 ring-4 ${info.ring}`
-                  : "border-slate-800 bg-slate-950/80 hover:bg-slate-900"
+                  : "role-card-back"
               }`}
               style={{ WebkitUserSelect: "none", userSelect: "none" }}
             >
               {revealed ? (
-                <div>
+                <div className="role-card-text">
                   <div className="text-xs font-semibold uppercase tracking-[0.25em] text-slate-400">You are</div>
                   <div className={`mt-4 text-5xl font-black sm:text-6xl ${info.tone}`}>{info.label}</div>
                   <p className="mx-auto mt-5 max-w-sm text-sm leading-6 text-slate-300">{info.description}</p>
                 </div>
               ) : (
                 <div>
-                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-800 text-2xl text-slate-300">
-                    👁
-                  </div>
+                  <div className="role-card-suit" aria-hidden="true">♠</div>
                   <div className="mt-5 text-xl font-bold text-slate-100">Hold to reveal</div>
                   <p className="mt-2 text-sm text-slate-400">Mouse, touch, or hold Space / Enter</p>
                 </div>

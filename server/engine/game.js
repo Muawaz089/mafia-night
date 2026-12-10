@@ -15,6 +15,7 @@ export const ACTIONS = Object.freeze({
   NIGHT_SELECT: "NIGHT_SELECT",
   NIGHT_LOCK: "NIGHT_LOCK",
   NIGHT_SAVE: "NIGHT_SAVE",
+  NIGHT_SAVE_LOCK: "NIGHT_SAVE_LOCK",
   VOTE_CAST: "VOTE_CAST",
 });
 
@@ -39,6 +40,8 @@ export function applyAction(state, action) {
       return nightLock(state, action);
     case ACTIONS.NIGHT_SAVE:
       return nightSave(state, action);
+    case ACTIONS.NIGHT_SAVE_LOCK:
+      return nightSaveLock(state, action);
     case ACTIONS.VOTE_CAST:
       return voteCast(state, action);
     default:
@@ -52,6 +55,9 @@ function confirmRole(state, action) {
   }
   const player = getPlayer(state, action.playerId);
   if (!player) return err("UNKNOWN_PLAYER", "Player not found.");
+  // A confirmation is idempotent. Returning the same state tells the room
+  // layer to skip rebroadcasting, which prevents confirm/update feedback loops.
+  if (state.roleConfirmations?.[player.id]) return ok(state);
   const roleConfirmations = { ...state.roleConfirmations, [player.id]: true };
   let next = { ...state, roleConfirmations };
   if (allPlayersConfirmed(next)) {
@@ -152,11 +158,33 @@ function nightSave(state, action) {
   const target = getPlayer(state, action.targetId);
   if (!target) return err("UNKNOWN_TARGET", "Target not found.");
   if (!target.alive) return err("INVALID_TARGET", "Target must be alive.");
+  // Without this restriction a Doctor could keep saving the same target
+  // forever, votes could stall at a tie, and the game could never reach an
+  // ending (e.g. a 1 Mafia vs 1 Doctor endgame).
+  if (state.lastSaveTargetId === target.id) {
+    return err("INVALID_TARGET", "The Doctor cannot save the same person on two consecutive nights.");
+  }
 
   return ok({
     ...state,
     night: { ...state.night, save: { doctorId: actor.id, targetId: target.id } },
   });
+}
+
+/**
+ * The Doctor confirms their save (or chooses to finish without one) and the
+ * night resolves immediately. Without this, the table has to sit through the
+ * rest of the Doctor timer even though the Doctor has already decided.
+ */
+function nightSaveLock(state, action) {
+  if (state.phase !== PHASES.NIGHT_DOCTOR) {
+    return err("INVALID_PHASE", "Doctor save can only be locked during doctor night phase.");
+  }
+  const actor = getPlayer(state, action.playerId);
+  if (!actor) return err("UNKNOWN_PLAYER", "Player not found.");
+  if (!actor.alive) return err("NOT_ALIVE", "Dead players cannot act.");
+  if (actor.roleId !== ROLE_IDS.DOCTOR) return err("WRONG_ROLE", "Only the Doctor can finish the night.");
+  return ok(resolveDawn(state));
 }
 
 function voteCast(state, action) {
@@ -199,13 +227,20 @@ function resolveVote(state) {
     totals[targetId] = (totals[targetId] || 0) + 1;
   }
 
+  // Only Mafia players can be voted out: a non-Mafia top target means the
+  // vote passes without eliminating anyone.
   let eliminatedId = null;
   const entries = Object.entries(totals);
   if (entries.length > 0) {
     let max = -1;
     for (const [, count] of entries) if (count > max) max = count;
     const top = entries.filter(([, count]) => count === max).map(([id]) => id);
-    if (top.length === 1) eliminatedId = top[0];
+    if (top.length === 1) {
+      const topTarget = state.players.find((p) => p.id === top[0]);
+      if (topTarget && topTarget.alive && topTarget.roleId === ROLE_IDS.MAFIA) {
+        eliminatedId = top[0];
+      }
+    }
   }
 
   let players = state.players.map((p) => ({ ...p }));
@@ -274,9 +309,11 @@ function advanceFromMafia(state) {
 
 function resolveDawn(state) {
   const { players, events } = resolveNight(state);
+  const lastSaveTargetId = state.night?.save?.targetId ?? null;
   let next = {
     ...state,
     players,
+    lastSaveTargetId,
     phase: PHASES.DAWN,
     log: [...state.log, ...stampNightEvents(events, state.round)],
   };

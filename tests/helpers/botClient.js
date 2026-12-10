@@ -44,6 +44,7 @@ export class BotClient {
 
   async disconnect() {
     if (!this.socket) return;
+    if (!this._connected) return;
     await new Promise((resolve) => {
       this.socket.once("disconnect", () => resolve());
       this.socket.disconnect();
@@ -112,8 +113,9 @@ export class BotClient {
     const phase = view.phase;
 
     if (phase === PHASES.ROLE_REVEAL) {
-      // Confirm role (idempotent on server)
-      await this.emitAck("role:confirm", {});
+      // Confirm role (idempotent on server). Only send it when needed so a
+      // state update cannot become a confirm → state → confirm loop.
+      if (!me.roleConfirmed) await this.emitAck("role:confirm", {});
       return;
     }
 
@@ -136,10 +138,17 @@ export class BotClient {
     }
 
     if (phase === PHASES.NIGHT_DOCTOR && me.alive && me.roleId === ROLE_IDS.DOCTOR && view.night?.canAct) {
-      if (view.night.mySave?.targetId) return;
+      if (view.night.mySave?.targetId) {
+        await this.emitAck(CLIENT_EVENTS.NIGHT_SAVE_LOCK, {});
+        return;
+      }
       const target = this._pickDoctorTarget(view);
       if (target) {
         await this.emitAck(CLIENT_EVENTS.NIGHT_SAVE, { targetId: target.id });
+        const after = this.latestView;
+        if (after?.phase === PHASES.NIGHT_DOCTOR && after.night?.mySave?.targetId) {
+          await this.emitAck(CLIENT_EVENTS.NIGHT_SAVE_LOCK, {});
+        }
       }
       return;
     }
@@ -167,10 +176,10 @@ export class BotClient {
   }
 
   _pickDoctorTarget(view) {
-    // Save self if alive, otherwise first alive.
-    const me = view.players.find((p) => p.id === view.me.id);
-    if (me && me.alive) return me;
-    const alive = view.players.filter((p) => p.alive);
+    // Never pick the target that was saved last night (server rule).
+    const last = view.night?.lastSaveTargetId || null;
+    const alive = view.players.filter((p) => p.alive && p.id !== last);
+    if (alive.length === 0) return null;
     alive.sort((a, b) => a.id.localeCompare(b.id));
     return alive[0] || null;
   }

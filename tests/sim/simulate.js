@@ -25,7 +25,7 @@ export function simulateSingleGame({
   for (let i = 0; i < playerCount; i++) {
     state = addPlayer(state, { id: `p${i + 1}`, name: `P${i + 1}` }).value;
   }
-  state = startGame(state, { minPlayers: 3, maxPlayers: 15 }).value;
+  state = startGame(state, { minPlayers: 3, maxPlayers: 30 }).value;
 
   // Apply experimental role-count overrides if testing a balance variant
   if (variant === "mafia_at_8" || variant === "mafia_at_8_3rd_at_13") {
@@ -82,19 +82,26 @@ export function simulateSingleGame({
       const doctor = state.players.find((p) => p.alive && p.roleId === ROLE_IDS.DOCTOR);
       if (doctor) {
         let candidates = state.players.filter((p) => p.alive);
-        if (variant === "no_consec_save" && lastSavedId && candidates.length > 1) {
+        // Production rule: the Doctor cannot save the same person twice in
+        // a row.
+        if (lastSavedId) {
           candidates = candidates.filter((p) => p.id !== lastSavedId);
         }
-        const saveTarget = pickRandom(candidates, rng);
-        lastSavedId = saveTarget.id;
-
-        if (variant === "two_saves_10" && playerCount >= 10 && candidates.length >= 2) {
-          // Experimental 2-save Doctor: resolve night directly with two distinct save targets
-          const secondPool = candidates.filter((p) => p.id !== saveTarget.id);
-          const secondTarget = pickRandom(secondPool, rng);
-          state = resolveTwoSaveNight(state, saveTarget.id, secondTarget.id);
+        if (candidates.length > 0) {
+          const saveTarget = pickRandom(candidates, rng);
+          lastSavedId = saveTarget.id;
+          if (variant === "two_saves_10" && playerCount >= 10 && candidates.length >= 2) {
+            // Experimental 2-save Doctor: resolve night directly with two distinct save targets
+            const secondPool = candidates.filter((p) => p.id !== saveTarget.id);
+            const secondTarget = pickRandom(secondPool, rng);
+            state = resolveTwoSaveNight(state, saveTarget.id, secondTarget.id);
+          } else {
+            state = applyAction(state, { type: ACTIONS.NIGHT_SAVE, playerId: doctor.id, targetId: saveTarget.id }).value;
+            state = applyAction(state, { type: ACTIONS.ADVANCE }).value;
+          }
         } else {
-          state = applyAction(state, { type: ACTIONS.NIGHT_SAVE, playerId: doctor.id, targetId: saveTarget.id }).value;
+          // No legal save (self blocked and no other player alive).
+          lastSavedId = null;
           state = applyAction(state, { type: ACTIONS.ADVANCE }).value;
         }
       } else {

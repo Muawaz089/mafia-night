@@ -30,7 +30,7 @@ Requirements Document.
 | Front end | React + Vite + Tailwind CSS | Plain HTML and JS, Svelte, Unity or Godot | The screen is a function of the game phase, which React models well. Tailwind speeds up mobile layout. Game engines are overkill for a social card game |
 | Language | JavaScript first, TypeScript optional | TypeScript from day one | Shared types for state and events catch bugs early, so adopt TypeScript once comfortable |
 | State | In-memory Map of rooms | Redis, SQLite | Games last minutes. Add Redis only for several servers or surviving restarts |
-| Narration | Pre-recorded clips, browser text-to-speech as fallback | Cloud text-to-speech | Clips sound better, work offline and can use Urdu or Punjabi voices. Browser voices vary by device |
+| Narration | Pre-recorded clips, server speech for names, browser text-to-speech as fallback | Cloud text-to-speech | Clips sound better and work offline; the server speech proxy fills in player names on devices with no system voices |
 | Testing | Vitest or Jest plus Socket.IO bot clients | Manual testing only | Bots play thousands of games to find crashes and measure balance |
 | Hosting | Laptop on the local network first, cloud later | Cloud from the start | Free and fast. Cloud hosts such as Render, Railway or Fly.io can follow (check current free-tier terms) |
 | Delivery | Mobile web page | Native apps | No install, so classmates just open a link. The Screen Wake Lock API keeps phones awake on most modern browsers |
@@ -64,6 +64,7 @@ mafia-night/
   server/
     index.js            Express and Socket.IO setup
     rooms.js            Room registry, join, rejoin, cleanup
+    tts.js              Optional server speech for named results
     timers.js           Server-side phase timers
     views.js            Per-player state projection
     engine/
@@ -90,10 +91,10 @@ met.
 
 | Phase | What happens | Moves on when |
 |---|---|---|
-| LOBBY | Players join; creator sets edition and timers | Creator starts with 6 to 15 players |
+| LOBBY | Players join; creator sets edition, Mafia count and timers | Creator starts with 6 to 30 players |
 | ROLE_REVEAL | Roles dealt; each phone shows only its own role | Everyone confirmed or timeout |
 | NIGHT_MAFIA | Mafia select targets and press Kill | All locked or timer ends |
-| NIGHT_DOCTOR | Doctor selects a save (skipped if the Doctor is dead) | Locked or timer ends |
+| NIGHT_DOCTOR | Doctor selects a save (skipped if the Doctor is dead) | Doctor confirms or timer ends |
 | DAWN | Resolve the night, announce results, win check | Announcements shown |
 | DISCUSSION | Face-to-face talk with a timer | Timer ends or creator skips |
 | VOTE | Secret votes from living players | Everyone voted or timer ends |
@@ -146,17 +147,21 @@ resolveNight(game):
     else:
       eliminate(t); events.push(Eliminated(t))
   if events.isEmpty(): events.push(NobodyDied)
+  // The Doctor cannot save the same target that was saved last night.
   return events
 checkWin(game):
   mafia  = alive players on the mafia team
   others = alive players not on the mafia team
   if mafia == 0:        return TOWN
-  if mafia >= others:   return MAFIA
+  if others == 0:       return MAFIA
   return null
 ```
 
-The vote step counts votes per target, ignores abstentions, eliminates the single highest,
-and eliminates nobody on a tie. checkWin runs after resolveNight and after each vote.
+Parity does not end the game; both sides must actually be eliminated.
+
+The vote step counts votes per target, ignores abstentions, and eliminates the single
+highest target only if that target is a Mafia; ties and non-Mafia top targets
+eliminate nobody. checkWin runs after resolveNight and after each vote.
 
 ## 8. Real-time protocol
 
@@ -167,11 +172,12 @@ and eliminates nobody on a tie. checkWin runs after resolveNight and after each 
 | room:create | name | anyone | always |
 | room:join | code, name | anyone | LOBBY |
 | room:rejoin | code, rejoinToken | returning player | any phase |
-| room:settings | edition, timers | room creator | LOBBY |
-| game:start | none | room creator | LOBBY, 6 to 15 players |
+| room:settings | edition, mafiaCount, timers | room creator | LOBBY |
+| game:start | none | room creator | LOBBY, 6 to 30 players |
 | night:select | targetId | living Mafia | NIGHT_MAFIA, not locked |
 | night:lock | none | living Mafia | NIGHT_MAFIA |
 | night:save | targetId | living Doctor | NIGHT_DOCTOR |
+| night:saveLock | none | living Doctor | NIGHT_DOCTOR; resolves the night |
 | vote:cast | targetId or null | living player | VOTE |
 | host:pause, host:skip, host:kick | varies | room creator | as appropriate |
 
@@ -215,8 +221,9 @@ Empty or idle rooms are deleted after about 30 minutes.
 ## 10. Narration and audio
 
 Cues: night_start, mafia_wake, mafia_sleep, doctor_wake, doctor_sleep, dawn.
-Audio plays only on the shared device or the room creator's phone. Player phones stay
-silent so sound cannot reveal who is acting.
+The shared device or room creator's phone plays the complete narration. Other
+players can opt in to public dawn and voting announcements. Role instructions
+play on the shared device.
 Browsers block autoplay until a tap, so the Start button doubles as the audio unlock.
 If the Doctor is dead, their cues are skipped. This leaks nothing because dead roles
 are public.

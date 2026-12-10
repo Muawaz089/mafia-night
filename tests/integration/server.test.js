@@ -141,9 +141,12 @@ function assertNoHiddenInfoLeaks(clients) {
   }
 }
 
-async function playToGameOver(clients, { creatorIndex = 0, edition = "simple" } = {}) {
+async function playToGameOver(clients, { creatorIndex = 0, edition = "simple", settings = {} } = {}) {
   const creator = clients[creatorIndex];
-  const createRes = await creator.createRoom({ edition, settings: { mafiaSecs: 1, doctorSecs: 1, discussionSecs: 1, voteSecs: 1 } });
+  const createRes = await creator.createRoom({
+    edition,
+    settings: { mafiaSecs: 1, doctorSecs: 1, discussionSecs: 1, voteSecs: 1, ...settings },
+  });
   expect(createRes.ok).toBe(true);
   const code = createRes.code;
 
@@ -202,6 +205,22 @@ describe("M2 server integration", () => {
         // At game over all roles revealed
         expect(c.latestView.players.every((p) => typeof p.roleId === "string")).toBe(true);
       }
+    } finally {
+      await closeAll(clients);
+    }
+  }, 40_000);
+
+  it("deals the host-selected Mafia count", async () => {
+    const { url } = await start();
+    const clients = makeClients(url, 6);
+    await connectAll(clients);
+    try {
+      await playToGameOver(clients, { edition: "simple", settings: { mafiaCount: 3 } });
+      const players = clients[0].latestView.players;
+      const mafia = players.filter((p) => p.roleId === ROLE_IDS.MAFIA);
+      expect(mafia).toHaveLength(3);
+      expect(players.filter((p) => p.roleId === ROLE_IDS.DOCTOR)).toHaveLength(1);
+      expect(players.filter((p) => p.roleId === ROLE_IDS.CIVILIAN)).toHaveLength(2);
     } finally {
       await closeAll(clients);
     }
@@ -337,4 +356,173 @@ describe("M2 server integration", () => {
       await closeAll(clients);
     }
   }, 25_000);
+
+  it("adds bots with metadata and lets them play their roles", async () => {
+    const prevDev = process.env.DEV_MODE;
+    process.env.DEV_MODE = "1"; // 3-player rooms for a fast bot test
+    const { url } = await start();
+    const host = new BotClient({ url, name: "Host" });
+    await host.connect();
+    try {
+      const cues = [];
+      host.socket.on(SERVER_EVENTS.NARRATOR_CUE, (p) => cues.push(p));
+      const createRes = await host.createRoom({
+        edition: "simple",
+        settings: { mafiaSecs: 30, doctorSecs: 30, discussionSecs: 5, voteSecs: 5 },
+      });
+      expect(createRes.ok).toBe(true);
+
+      const bot1 = await host.emitAck("dev:addBot", {});
+      const bot2 = await host.emitAck("dev:addBot", {});
+      const bot3 = await host.emitAck("dev:addBot", {});
+      expect(bot1.ok).toBe(true);
+      expect(bot2.ok).toBe(true);
+      expect(bot3.ok).toBe(true);
+      expect(bot1.playerId).not.toBe(bot2.playerId);
+
+      await waitFor(() => host.latestView?.players?.length === 4, { timeoutMs: 3000 });
+      const bots = host.latestView.players.filter((p) => p.isBot);
+      expect(bots).toHaveLength(3);
+      expect(new Set(bots.map((b) => b.name)).size).toBe(3);
+      expect(bots.every((b) => b.connected)).toBe(true);
+
+      // Deterministic roles: Host = civilian, bot1 = mafia, bot2 = doctor,
+      // bot3 = civilian. With 4 players a night kill cannot end the game, so
+      // the game is guaranteed to reach DAWN.
+      const plan = {
+        [host.playerId]: "civilian",
+        [bot1.playerId]: "mafia",
+        [bot2.playerId]: "doctor",
+        [bot3.playerId]: "civilian",
+      };
+      const planRes = await host.emitAck("dev:setRoles", { assignments: plan });
+      expect(planRes.ok).toBe(true);
+
+      const startRes = await host.startGame();
+      expect(startRes.ok).toBe(true);
+
+      // Bots must confirm roles, pick a kill, lock it, save and confirm the
+      // save so dawn arrives without waiting for the 20s/30s timers.
+      await waitFor(() => host.latestView?.phase === PHASES.DAWN, { timeoutMs: 10_000 });
+      expect(host.latestView.log.some((e) => e.round === 1)).toBe(true);
+
+      // The night result should be spoken by name/event, not just "dawn".
+      const report = cues.find((c) => c.cue === "night_report");
+      expect(report?.text).toMatch(/The mafia attacked|Nobody died/);
+      expect(report?.preferText).toBe(true);
+    } finally {
+      await host.disconnect();
+      if (prevDev === undefined) delete process.env.DEV_MODE;
+      else process.env.DEV_MODE = prevDev;
+    }
+  }, 30_000);
+
+  it("leaving the lobby frees the seat and the display name", async () => {
+    const { url } = await start();
+    const host = new BotClient({ url, name: "Host" });
+    const guest = new BotClient({ url, name: "Guest" });
+    const guestAgain = new BotClient({ url, name: "Guest" });
+    await connectAll([host, guest, guestAgain]);
+    try {
+      const createRes = await host.createRoom({ edition: "simple" });
+      expect(createRes.ok).toBe(true);
+      const joinRes = await guest.joinRoom(createRes.code);
+      expect(joinRes.ok).toBe(true);
+
+      const leaveRes = await guest.emitAck(CLIENT_EVENTS.ROOM_LEAVE, {});
+      expect(leaveRes.ok).toBe(true);
+      await waitFor(() => host.latestView?.players?.length === 1, { timeoutMs: 3000 });
+
+      // A brand-new socket can reuse the name immediately.
+      const rejoinRes = await guestAgain.joinRoom(createRes.code);
+      expect(rejoinRes.ok).toBe(true);
+      expect(rejoinRes.view.players.map((p) => p.name).sort()).toEqual(["Guest", "Host"]);
+    } finally {
+      await closeAll([host, guest, guestAgain]);
+    }
+  }, 20_000);
+
+  it("releases a disconnected lobby seat when someone rejoins with the same name", async () => {
+    const { url } = await start();
+    const host = new BotClient({ url, name: "Host" });
+    const guest = new BotClient({ url, name: "Guest" });
+    const guestAgain = new BotClient({ url, name: "Guest" });
+    await connectAll([host, guest, guestAgain]);
+    try {
+      const createRes = await host.createRoom({ edition: "simple" });
+      const joinRes = await guest.joinRoom(createRes.code);
+      expect(joinRes.ok).toBe(true);
+      const oldGuestId = guest.playerId;
+
+      // Close the tab (no Leave button): the seat stays reserved for a token
+      // rejoin, but a new device with the same display name may reuse it.
+      await guest.disconnect();
+      await waitFor(
+        () => host.latestView?.players?.find((p) => p.name === "Guest")?.connected === false,
+        { timeoutMs: 3000 }
+      );
+
+      const againRes = await guestAgain.joinRoom(createRes.code);
+      expect(againRes.ok).toBe(true);
+      expect(againRes.playerId).not.toBe(oldGuestId);
+      const guests = host.latestView.players.filter((p) => p.name === "Guest");
+      expect(guests).toHaveLength(1);
+      expect(guests[0].connected).toBe(true);
+
+      // The replaced seat's old token must not be able to hijack the new one.
+      await guest.connect();
+      const staleRejoin = await guest.rejoin();
+      expect(staleRejoin.ok).toBe(false);
+      expect(staleRejoin.error.code).toBe("INVALID_REJOIN");
+    } finally {
+      await closeAll([host, guest, guestAgain]);
+    }
+  }, 20_000);
+
+  it("keeps the creator as host when they reconnect quickly", async () => {
+    const { url } = await start();
+    const clients = makeClients(url, 3);
+    await connectAll(clients);
+    try {
+      const createRes = await clients[0].createRoom({ edition: "simple" });
+      await clients[1].joinRoom(createRes.code);
+      await clients[2].joinRoom(createRes.code);
+
+      const creatorId = clients[0].playerId;
+      const code = clients[0].code;
+      const token = clients[0].rejoinToken;
+      await clients[0].disconnect();
+      await sleep(150);
+
+      clients[0].code = code;
+      clients[0].playerId = creatorId;
+      clients[0].rejoinToken = token;
+      await clients[0].connect();
+      const rejoinRes = await clients[0].rejoin();
+      expect(rejoinRes.ok).toBe(true);
+      await waitFor(() => clients[1].latestView?.creatorId === creatorId, { timeoutMs: 3000 });
+      expect(clients[0].latestView.creatorId).toBe(creatorId);
+    } finally {
+      await closeAll(clients);
+    }
+  }, 20_000);
+
+  it("hands host controls to a connected human when the creator leaves the lobby", async () => {
+    const { url } = await start();
+    const host = new BotClient({ url, name: "Host" });
+    const guest = new BotClient({ url, name: "Guest" });
+    await connectAll([host, guest]);
+    try {
+      const createRes = await host.createRoom({ edition: "simple" });
+      await guest.joinRoom(createRes.code);
+      const guestId = guest.playerId;
+
+      const leaveRes = await host.emitAck(CLIENT_EVENTS.ROOM_LEAVE, {});
+      expect(leaveRes.ok).toBe(true);
+      await waitFor(() => guest.latestView?.creatorId === guestId, { timeoutMs: 3000 });
+      expect(guest.latestView.players.map((p) => p.name)).toEqual(["Guest"]);
+    } finally {
+      await closeAll([host, guest]);
+    }
+  }, 20_000);
 });

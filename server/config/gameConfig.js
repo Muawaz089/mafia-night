@@ -4,9 +4,18 @@ export function isDevMode(env = process.env) {
   return env.DEV_MODE === "1" || env.DEV_MODE === "true";
 }
 
-export function getPlayerLimits(env = process.env) {
-  if (isDevMode(env)) return { min: 3, max: 15 };
-  return { min: 6, max: 15 };
+/**
+ * Bots are a regular practice feature: a host can fill empty seats with
+ * server-driven players. They follow the exact same rules as humans.
+ * Set BOTS=0 in the environment to hide/disable them.
+ */
+export function areBotsEnabled(env = process.env) {
+  return env.BOTS !== "0" && env.BOTS !== "false";
 }
 
-export const ABSOLUTE_MAX_PLAYERS = 15;
+export function getPlayerLimits(env = process.env) {
+  if (isDevMode(env)) return { min: 3, max: 30 };
+  return { min: 6, max: 30 };
+}
+
+export const ABSOLUTE_MAX_PLAYERS = 30;

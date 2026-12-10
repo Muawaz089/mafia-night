@@ -1,4 +1,5 @@
 import { EDITIONS, PHASES, TEAMS } from "../../shared/events.js";
+import { buildRoleCounts, resolveMafiaCount } from "../../shared/rules.js";
 
 export const ROLE_IDS = Object.freeze({
   MAFIA: "mafia",
@@ -12,8 +13,8 @@ export const ROLES = Object.freeze({
     id: ROLE_IDS.MAFIA,
     team: TEAMS.MAFIA,
     nightPhase: PHASES.NIGHT_MAFIA,
-    // Formula: 1 Mafia for <= 6 players, otherwise 2 (supports dev min 3).
-    count: (_edition, n) => (n <= 6 ? 1 : 2),
+    // Auto scales 1 Mafia for <= 6 players up to 6 at 26+. Hosts can override.
+    count: (edition, n, requested) => resolveMafiaCount(edition, n, requested),
   }),
   [ROLE_IDS.DOCTOR]: Object.freeze({
     id: ROLE_IDS.DOCTOR,
@@ -25,12 +26,7 @@ export const ROLES = Object.freeze({
     id: ROLE_IDS.CIVILIAN,
     team: TEAMS.TOWN,
     nightPhase: null,
-    count: (edition, n) => {
-      const mafia = ROLES[ROLE_IDS.MAFIA].count(edition, n);
-      const doctor = 1;
-      const grandma = edition === EDITIONS.GRANDMA ? 1 : 0;
-      return n - mafia - doctor - grandma;
-    },
+    count: (edition, n, requested) => buildRoleCounts(edition, n, requested).civilian,
   }),
   [ROLE_IDS.GRANDMA]: Object.freeze({
     id: ROLE_IDS.GRANDMA,

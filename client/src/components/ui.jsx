@@ -2,7 +2,7 @@ import React from "react";
 
 export function Card({ children, className = "" }) {
   return (
-    <div className={`rounded-2xl border border-slate-800 bg-slate-900/80 shadow-xl backdrop-blur ${className}`}>
+    <div className={`game-card rounded-2xl border shadow-xl ${className}`}>
       {children}
     </div>
   );
@@ -11,7 +11,7 @@ export function Card({ children, className = "" }) {
 export function Button({ children, className = "", variant = "primary", ...props }) {
   const base = "inline-flex items-center justify-center rounded-xl px-4 py-3 min-h-[48px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.99]";
   const variants = {
-    primary: "bg-indigo-500 hover:bg-indigo-400 text-white focus-visible:outline-indigo-300",
+    primary: "game-button-primary text-white focus-visible:outline-rose-300",
     secondary: "bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 focus-visible:outline-slate-300",
     danger: "bg-rose-600 hover:bg-rose-500 text-white focus-visible:outline-rose-300",
     ghost: "bg-transparent hover:bg-slate-800 text-slate-200 focus-visible:outline-slate-300",

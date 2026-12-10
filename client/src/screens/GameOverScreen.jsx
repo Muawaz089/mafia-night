@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from "react";
 import { Badge, Banner, Button, Card } from "../components/ui.jsx";
-import { CLIENT_EVENTS } from "../../../shared/events.js";
+import { CLIENT_EVENTS, EVENT_TYPES, PHASES } from "../../../shared/events.js";
+import { OutcomeScene } from "../components/OutcomeScene.jsx";
+import { NightOutcomes } from "../components/PublicResults.jsx";
+import { VoteTally } from "../components/VoteTally.jsx";
 
 function nameOf(view, id) {
   return view?.players?.find((p) => p.id === id)?.name || "Unknown";
@@ -35,7 +38,7 @@ function eventLine(view, e) {
     case "VoteResult":
       return e.eliminatedId
         ? `Vote tally: ${formatTotals(view, e.totals)}.`
-        : `Vote tied or abstained (${formatTotals(view, e.totals)}): nobody eliminated.`;
+        : `Nobody was eliminated by the vote (${formatTotals(view, e.totals)}).`;
     case "GameOver":
       return `${e.winner === "TOWN" ? "Town" : "Mafia"} won (${e.endedAtPhase === "DAWN" ? "at dawn" : "after vote"}).`;
     default:
@@ -67,6 +70,10 @@ export default function GameOverScreen({ view, api }) {
   });
   const log = view?.log || [];
   const rounds = useMemo(() => groupLogByRound(log), [log]);
+  const ending = log.findLast((event) => event.type === EVENT_TYPES.GAME_OVER);
+  const finalVote = ending?.endedAtPhase === PHASES.VOTE
+    ? log.findLast((event) => event.type === EVENT_TYPES.VOTE_RESULT && event.round === view.round)
+    : null;
 
   async function playAgain() {
     if (!api) return;
@@ -80,24 +87,21 @@ export default function GameOverScreen({ view, api }) {
   return (
     <div className="flex-1 space-y-6 py-2">
       <Card className={`p-6 sm:p-8 ${townWon ? "border-emerald-800/60 bg-emerald-950/20" : "border-rose-800/60 bg-rose-950/20"}`}>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-slate-300">Game over</p>
-            <h2 className="mt-3 text-4xl font-black text-white sm:text-5xl">
-              {townWon ? "Town wins" : winner === "MAFIA" ? "Mafia wins" : "Game over"}
-            </h2>
-            <p className="mt-3 max-w-2xl text-slate-300">
-              {townWon
-                ? "All Mafia have been eliminated."
-                : "The Mafia have reached parity and control the town."}
-            </p>
-          </div>
-          {isCreator && (
-            <Button onClick={playAgain} disabled={busy} className="w-full sm:w-auto">
-              {busy ? "Returning to lobby..." : "Play again (same room)"}
-            </Button>
+        <p className="game-kicker">Game over</p>
+        <div className="mt-4 space-y-3">
+          <OutcomeScene heading="h2" kind={townWon ? "town" : "escape"} title={townWon ? "Town wins" : "Mafia wins"}
+            detail={townWon ? "All Mafia have been eliminated." : "The Mafia took over the town."} />
+          {finalVote?.eliminatedId && (
+            <OutcomeScene kind="caught" title={`${nameOf(view, finalVote.eliminatedId)} was caught`} detail="The town voted out the last Mafia player." />
           )}
+          {ending?.endedAtPhase === PHASES.DAWN && <NightOutcomes view={view} />}
         </div>
+        {finalVote && <VoteTally players={players} totals={finalVote.totals} eliminatedId={finalVote.eliminatedId} />}
+        {isCreator && (
+          <Button onClick={playAgain} disabled={busy} className="mt-4 w-full sm:w-auto">
+            {busy ? "Returning to lobby..." : "Play again (same room)"}
+          </Button>
+        )}
         {!isCreator && (
           <Banner tone="info" className="mt-5">
             Waiting for the room creator to start another round in this room.

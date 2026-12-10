@@ -5,19 +5,22 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const backend = `http://127.0.0.1:${process.env.PORT || 3000}`;
 
 export default defineConfig({
   root: path.resolve(__dirname, "client"),
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
-    host: true,
+    host: "0.0.0.0",
+    strictPort: true,
     proxy: {
       "/socket.io": {
-        target: "http://localhost:3000",
+        target: backend,
         ws: true,
       },
-      "/health": "http://localhost:3000",
+      "/health": backend,
+      "/api/tts": backend,
     },
   },
   preview: {

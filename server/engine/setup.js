@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import { EDITIONS, PHASES } from "../../shared/events.js";
-import { ROLE_IDS, ROLES } from "./roles.js";
+import { ROLE_IDS } from "./roles.js";
+import { buildRoleCounts } from "../../shared/rules.js";
 import { getPlayerLimits, ABSOLUTE_MAX_PLAYERS } from "../config/gameConfig.js";
 
 export function getMinPlayers(env = process.env) {
@@ -16,6 +17,7 @@ export const MAX_PLAYERS = ABSOLUTE_MAX_PLAYERS;
 
 export function defaultSettings() {
   return {
+    mafiaCount: 0, // 0 = Auto (scales with player count)
     mafiaSecs: 45,
     doctorSecs: 30,
     discussionSecs: 120,
@@ -37,6 +39,7 @@ export function createGame({ code, edition = EDITIONS.SIMPLE, settings = {} }) {
     round: 0,
     players: [],
     night: emptyNight(),
+    lastSaveTargetId: null,
     votes: {},
     log: [],
     settings: { ...defaultSettings(), ...settings },
@@ -84,7 +87,7 @@ export function startGame(game, { rng = defaultRng, minPlayers = getMinPlayers()
   if (!isValidEdition(game.edition)) {
     return err("INVALID_EDITION", "Edition must be 'simple' or 'grandma'.");
   }
-  const roleList = buildRoleList(game.edition, n);
+  const roleList = buildRoleList(game.edition, n, game.settings?.mafiaCount);
   const shuffled = shuffle(roleList, rng);
   const players = game.players.map((p, i) => ({
     ...p,
@@ -97,6 +100,7 @@ export function startGame(game, { rng = defaultRng, minPlayers = getMinPlayers()
     round: 1,
     players,
     night: emptyNight(),
+    lastSaveTargetId: null,
     votes: {},
     log: [],
     roleConfirmations: {},
@@ -104,14 +108,18 @@ export function startGame(game, { rng = defaultRng, minPlayers = getMinPlayers()
   });
 }
 
-export function buildRoleList(edition, n) {
+export function buildRoleList(edition, n, mafiaCount) {
+  const counts = buildRoleCounts(edition, n, mafiaCount);
   const list = [];
   for (const roleId of [ROLE_IDS.MAFIA, ROLE_IDS.DOCTOR, ROLE_IDS.GRANDMA, ROLE_IDS.CIVILIAN]) {
-    const count = ROLES[roleId].count(edition, n);
+    let count = 0;
+    if (roleId === ROLE_IDS.MAFIA) count = counts.mafia;
+    else if (roleId === ROLE_IDS.DOCTOR) count = counts.doctor;
+    else if (roleId === ROLE_IDS.GRANDMA) count = counts.grandma;
+    else count = counts.civilian;
     for (let i = 0; i < count; i++) list.push(roleId);
   }
-  // Defensive: only keep roles that actually apply (grandma count may be 0)
-  return list.filter((r) => ROLES[r].count(edition, n) >= 0);
+  return list;
 }
 
 export function shuffle(array, rng = defaultRng) {
@@ -139,7 +147,7 @@ function isValidName(name) {
   return typeof name === "string" && name.trim().length > 0;
 }
 
-function normalizeName(name) {
+export function normalizeName(name) {
   return name.trim().toLowerCase();
 }
 

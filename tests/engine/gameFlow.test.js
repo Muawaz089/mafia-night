@@ -41,6 +41,26 @@ function confirmAll(game) {
   return g;
 }
 
+// Advance DAWN -> DISCUSSION -> VOTE -> VOTE_RESULT (everyone abstains)
+// -> next NIGHT_MAFIA.
+function passDayWithAbstentions(game) {
+  let g = game;
+  if (g.phase === PHASES.DAWN) g = applyAction(g, { type: ACTIONS.ADVANCE }).value;
+  if (g.phase === PHASES.DISCUSSION) g = applyAction(g, { type: ACTIONS.ADVANCE }).value;
+  for (const p of g.players.filter((p) => p.alive)) {
+    g = applyAction(g, { type: ACTIONS.VOTE_CAST, playerId: p.id, targetId: null }).value;
+    if (g.phase !== PHASES.VOTE) break;
+  }
+  if (g.phase === PHASES.VOTE) {
+    // still open (some player has not abstained) - force resolve via advance
+    g = applyAction(g, { type: ACTIONS.ADVANCE }).value;
+  }
+  if (g.phase === PHASES.VOTE_RESULT) {
+    g = applyAction(g, { type: ACTIONS.ADVANCE }).value;
+  }
+  return g;
+}
+
 describe("game flow / state machine", () => {
   it("starts in role reveal then moves to night after all confirmations", () => {
     let g = startedGame(6);
@@ -143,36 +163,92 @@ describe("game flow / state machine", () => {
     expect(g.players.find((p) => p.id === civ.id).alive).toBe(false);
   });
 
-  it("doctor can save same person on consecutive nights", () => {
-    // build a controlled game where doctor survives and same target can be saved twice
+  it("doctor confirmation resolves the night immediately instead of waiting for the timer", () => {
+    let g = confirmAll(startedGame(6));
+    const mafia = playersByRole(g, ROLE_IDS.MAFIA)[0];
+    const doctor = playersByRole(g, ROLE_IDS.DOCTOR)[0];
+    const civ = playersByRole(g, ROLE_IDS.CIVILIAN)[0];
+
+    g = applyAction(g, { type: ACTIONS.NIGHT_SELECT, playerId: mafia.id, targetId: civ.id }).value;
+    g = applyAction(g, { type: ACTIONS.NIGHT_LOCK, playerId: mafia.id }).value;
+    g = applyAction(g, { type: ACTIONS.NIGHT_SAVE, playerId: doctor.id, targetId: civ.id }).value;
+    expect(g.phase).toBe(PHASES.NIGHT_DOCTOR);
+
+    g = applyAction(g, { type: ACTIONS.NIGHT_SAVE_LOCK, playerId: doctor.id }).value;
+    expect(g.phase).toBe(PHASES.DAWN);
+    expect(g.players.find((p) => p.id === civ.id).alive).toBe(true);
+    expect(g.log).toContainEqual({ type: EVENT_TYPES.ATTACKED_BUT_SAVED, playerId: civ.id, round: 1 });
+  });
+
+  it("only the doctor can finish the doctor phase", () => {
+    let g = confirmAll(startedGame(6));
+    const mafia = playersByRole(g, ROLE_IDS.MAFIA)[0];
+    const civ = playersByRole(g, ROLE_IDS.CIVILIAN)[0];
+    g = applyAction(g, { type: ACTIONS.NIGHT_SELECT, playerId: mafia.id, targetId: civ.id }).value;
+    g = applyAction(g, { type: ACTIONS.NIGHT_LOCK, playerId: mafia.id }).value;
+    const r = applyAction(g, { type: ACTIONS.NIGHT_SAVE_LOCK, playerId: mafia.id });
+    expect(r.ok).toBe(false);
+    expect(r.error.code).toBe("WRONG_ROLE");
+  });
+
+  it("doctor cannot save the target saved last night", () => {
+    // Night 1: mafia attacks civs[0]; the doctor saves civs[0].
     let g = confirmAll(startedGame(6));
     const mafia = playersByRole(g, ROLE_IDS.MAFIA)[0];
     const doctor = playersByRole(g, ROLE_IDS.DOCTOR)[0];
     const civs = playersByRole(g, ROLE_IDS.CIVILIAN);
-    // night 1: mafia attacks civ0, doctor saves civ0
     g = applyAction(g, { type: ACTIONS.NIGHT_SELECT, playerId: mafia.id, targetId: civs[0].id }).value;
     g = applyAction(g, { type: ACTIONS.NIGHT_LOCK, playerId: mafia.id }).value;
     g = applyAction(g, { type: ACTIONS.NIGHT_SAVE, playerId: doctor.id, targetId: civs[0].id }).value;
     g = applyAction(g, { type: ACTIONS.ADVANCE }).value; // resolve
     expect(g.players.find((p) => p.id === civs[0].id).alive).toBe(true);
+    expect(g.lastSaveTargetId).toBe(civs[0].id);
 
-    // proceed to next night
-    if (g.phase === PHASES.DAWN) g = applyAction(g, { type: ACTIONS.ADVANCE }).value; // discussion
-    if (g.phase === PHASES.DISCUSSION) g = applyAction(g, { type: ACTIONS.ADVANCE }).value; // vote
-    // everyone abstains
-    for (const p of g.players.filter((p) => p.alive)) {
-      const r = applyAction(g, { type: ACTIONS.VOTE_CAST, playerId: p.id, targetId: null });
-      g = r.value;
-    }
-    // after tie/abstain -> VOTE_RESULT then advance to night
-    expect(g.phase).toBe(PHASES.VOTE_RESULT);
-    g = applyAction(g, { type: ACTIONS.ADVANCE }).value;
+    // Day passes with abstentions, ending on the next night.
+    g = passDayWithAbstentions(g);
     expect(g.phase).toBe(PHASES.NIGHT_MAFIA);
-    // night 2: save same person again
+
+    // Night 2: saving civs[0] again is rejected; saving civs[1] is fine.
+    g = applyAction(g, { type: ACTIONS.NIGHT_SELECT, playerId: mafia.id, targetId: civs[1].id }).value;
+    g = applyAction(g, { type: ACTIONS.NIGHT_LOCK, playerId: mafia.id }).value;
+    const again = applyAction(g, { type: ACTIONS.NIGHT_SAVE, playerId: doctor.id, targetId: civs[0].id });
+    expect(again.ok).toBe(false);
+    expect(again.error.code).toBe("INVALID_TARGET");
+    const other = applyAction(g, { type: ACTIONS.NIGHT_SAVE, playerId: doctor.id, targetId: civs[1].id });
+    expect(other.ok).toBe(true);
+  });
+
+  it("doctor can save someone else after saving themselves the night before", () => {
+    let g = confirmAll(startedGame(6));
+    const mafia = playersByRole(g, ROLE_IDS.MAFIA)[0];
+    const doctor = playersByRole(g, ROLE_IDS.DOCTOR)[0];
+    const civs = playersByRole(g, ROLE_IDS.CIVILIAN);
+
+    // Night 1: mafia attacks civs[0]; the doctor saves themselves.
     g = applyAction(g, { type: ACTIONS.NIGHT_SELECT, playerId: mafia.id, targetId: civs[0].id }).value;
     g = applyAction(g, { type: ACTIONS.NIGHT_LOCK, playerId: mafia.id }).value;
-    const save2 = applyAction(g, { type: ACTIONS.NIGHT_SAVE, playerId: doctor.id, targetId: civs[0].id });
-    expect(save2.ok).toBe(true);
+    g = applyAction(g, { type: ACTIONS.NIGHT_SAVE, playerId: doctor.id, targetId: doctor.id }).value;
+    g = applyAction(g, { type: ACTIONS.NIGHT_SAVE_LOCK, playerId: doctor.id }).value;
+    expect(g.phase).toBe(PHASES.DAWN);
+    expect(g.players.find((p) => p.id === doctor.id).alive).toBe(true);
+    expect(g.lastSaveTargetId).toBe(doctor.id);
+
+    // Day passes with abstentions, ending on the next night.
+    g = passDayWithAbstentions(g);
+    expect(g.phase).toBe(PHASES.NIGHT_MAFIA);
+
+    // Night 2: saving the same person (self) is rejected; saving
+    // someone else is allowed.
+    g = applyAction(g, { type: ACTIONS.NIGHT_SELECT, playerId: mafia.id, targetId: civs[1].id }).value;
+    g = applyAction(g, { type: ACTIONS.NIGHT_LOCK, playerId: mafia.id }).value;
+    expect(g.phase).toBe(PHASES.NIGHT_DOCTOR);
+
+    const blocked = applyAction(g, { type: ACTIONS.NIGHT_SAVE, playerId: doctor.id, targetId: doctor.id });
+    expect(blocked.ok).toBe(false);
+    expect(blocked.error.code).toBe("INVALID_TARGET");
+
+    const other = applyAction(g, { type: ACTIONS.NIGHT_SAVE, playerId: doctor.id, targetId: civs[1].id });
+    expect(other.ok).toBe(true);
   });
 
   it("§8.6 doctor is dead: doctor phase is skipped", () => {
@@ -206,58 +282,52 @@ describe("game flow / state machine", () => {
     expect([PHASES.DAWN, PHASES.GAME_OVER]).toContain(g.phase);
   });
 
-  it("§8.8 mafia reach parity at dawn: game ends before discussion", () => {
-    // 6 players: 1 mafia, 1 doctor, 4 civs. Kill civs until 1v1 at dawn.
+  it("§8.8 parity no longer ends the game: play continues until every town player is eliminated", () => {
+    // 6 players: 1 mafia, 1 doctor, 4 civs.
     let g = confirmAll(startedGame(6));
     const mafia = playersByRole(g, ROLE_IDS.MAFIA)[0];
     const doctor = playersByRole(g, ROLE_IDS.DOCTOR)[0];
     const civs = playersByRole(g, ROLE_IDS.CIVILIAN);
 
-    // Night 1: kill civ0
-    g = applyAction(g, { type: ACTIONS.NIGHT_SELECT, playerId: mafia.id, targetId: civs[0].id }).value;
-    g = applyAction(g, { type: ACTIONS.NIGHT_LOCK, playerId: mafia.id }).value;
-    g = applyAction(g, { type: ACTIONS.ADVANCE }).value; // doctor no save -> dawn
-    // 1 mafia, 1 doc, 3 civs alive = 4 others vs 1 mafia, no win
+    function passDay(game) {
+      game = applyAction(game, { type: ACTIONS.ADVANCE }).value; // dawn -> discussion
+      game = applyAction(game, { type: ACTIONS.ADVANCE }).value; // discussion -> vote
+      for (const p of game.players.filter((p) => p.alive)) {
+        game = applyAction(game, { type: ACTIONS.VOTE_CAST, playerId: p.id, targetId: null }).value;
+      }
+      expect(game.phase).toBe(PHASES.VOTE_RESULT);
+      return applyAction(game, { type: ACTIONS.ADVANCE }).value; // vote result -> next night
+    }
+
+    function killAtNight(game, targetId) {
+      game = applyAction(game, { type: ACTIONS.NIGHT_SELECT, playerId: mafia.id, targetId }).value;
+      game = applyAction(game, { type: ACTIONS.NIGHT_LOCK, playerId: mafia.id }).value;
+      expect(game.phase).toBe(PHASES.NIGHT_DOCTOR);
+      return applyAction(game, { type: ACTIONS.NIGHT_SAVE_LOCK, playerId: doctor.id }).value;
+    }
+
+    for (const civ of civs.slice(0, 3)) {
+      g = killAtNight(g, civ.id);
+      expect(g.phase).toBe(PHASES.DAWN);
+      g = passDay(g);
+      expect(g.phase).toBe(PHASES.NIGHT_MAFIA);
+    }
+
+    // 1 Mafia vs 1 Doctor: parity. The old rules ended the game here; the
+    // table now keeps playing, so the Doctor still gets a vote.
+    g = killAtNight(g, civs[3].id);
     expect(g.phase).toBe(PHASES.DAWN);
-    g = applyAction(g, { type: ACTIONS.ADVANCE }).value; // discussion
-    g = applyAction(g, { type: ACTIONS.ADVANCE }).value; // vote
+    expect(g.winner).toBe(null);
+    expect(g.players.filter((p) => p.alive)).toHaveLength(2);
 
-    // vote out nobody (abstain) - still no parity
-    for (const p of g.players.filter((p) => p.alive)) {
-      g = applyAction(g, { type: ACTIONS.VOTE_CAST, playerId: p.id, targetId: null }).value;
-    }
-    g = applyAction(g, { type: ACTIONS.ADVANCE }).value; // next night
+    g = passDay(g);
+    expect(g.phase).toBe(PHASES.NIGHT_MAFIA);
 
-    // Night 2: kill civ1
-    g = applyAction(g, { type: ACTIONS.NIGHT_SELECT, playerId: mafia.id, targetId: civs[1].id }).value;
-    g = applyAction(g, { type: ACTIONS.NIGHT_LOCK, playerId: mafia.id }).value;
-    g = applyAction(g, { type: ACTIONS.ADVANCE }).value;
-    if (g.phase === PHASES.DAWN) { g = applyAction(g, { type: ACTIONS.ADVANCE }).value; g = applyAction(g, { type: ACTIONS.ADVANCE }).value; }
-    for (const p of g.players.filter((p) => p.alive)) {
-      if (g.phase === PHASES.VOTE) g = applyAction(g, { type: ACTIONS.VOTE_CAST, playerId: p.id, targetId: null }).value;
-    }
-    if (g.phase === PHASES.VOTE_RESULT) g = applyAction(g, { type: ACTIONS.ADVANCE }).value;
-
-    // Night 3: kill civ2 -> leaves mafia + doctor + civ3 = 1 vs 2 (no). need one more.
-    g = applyAction(g, { type: ACTIONS.NIGHT_SELECT, playerId: mafia.id, targetId: civs[2].id }).value;
-    g = applyAction(g, { type: ACTIONS.NIGHT_LOCK, playerId: mafia.id }).value;
-    g = applyAction(g, { type: ACTIONS.ADVANCE }).value;
-    if (g.phase === PHASES.DAWN) { g = applyAction(g, { type: ACTIONS.ADVANCE }).value; g = applyAction(g, { type: ACTIONS.ADVANCE }).value; }
-    for (const p of g.players.filter((p) => p.alive)) {
-      if (g.phase === PHASES.VOTE) g = applyAction(g, { type: ACTIONS.VOTE_CAST, playerId: p.id, targetId: null }).value;
-    }
-    if (g.phase === PHASES.VOTE_RESULT) g = applyAction(g, { type: ACTIONS.ADVANCE }).value;
-
-    // Night 4: kill civ3 -> leaves mafia + doctor = 1 vs 1 => mafia wins at dawn
-    g = applyAction(g, { type: ACTIONS.NIGHT_SELECT, playerId: mafia.id, targetId: civs[3].id }).value;
-    g = applyAction(g, { type: ACTIONS.NIGHT_LOCK, playerId: mafia.id }).value;
-    g = applyAction(g, { type: ACTIONS.ADVANCE }).value; // doctor no save, resolve dawn
-
+    // With no town members left after this night, Mafia finally wins.
+    g = killAtNight(g, doctor.id);
     expect(g.phase).toBe(PHASES.GAME_OVER);
     expect(g.winner).toBe(WINNER.MAFIA);
     expect(g.log.some((e) => e.type === EVENT_TYPES.GAME_OVER && e.endedAtPhase === "DAWN")).toBe(true);
-    // ensure we did NOT go to discussion
-    // (phase is GAME_OVER so discussion never happened after this dawn)
   });
 
   it("win is checked after every vote (town can win by voting out mafia)", () => {
@@ -347,5 +417,23 @@ describe("game flow / state machine", () => {
     }
     expect(g.phase).toBe(PHASES.GAME_OVER);
     expect(g.winner).toBe(WINNER.TOWN);
+  });
+
+  it("treats a repeated role confirmation as a no-op", () => {
+    const game = startedGame(6);
+    const first = applyAction(game, { type: ACTIONS.CONFIRM_ROLE, playerId: "p1" });
+    expect(first.ok).toBe(true);
+    expect(first.value).not.toBe(game);
+
+    const second = applyAction(first.value, { type: ACTIONS.CONFIRM_ROLE, playerId: "p1" });
+    expect(second.ok).toBe(true);
+    expect(second.value).toBe(first.value); // no state change, no rebroadcast
+    expect(second.value.phase).toBe(PHASES.ROLE_REVEAL);
+
+    let next = second.value;
+    for (const player of next.players.slice(1)) {
+      next = applyAction(next, { type: ACTIONS.CONFIRM_ROLE, playerId: player.id }).value;
+    }
+    expect(next.phase).toBe(PHASES.NIGHT_MAFIA);
   });
 });
