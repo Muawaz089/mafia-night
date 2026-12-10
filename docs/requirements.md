@@ -25,7 +25,7 @@ Non-goals for version 1
 
 - Players: classmates, 6 to 15 per game, usually in one room, talking face to face.
 - Room creator: creates the room, picks the edition and starts the game. Also plays. Has admin controls (pause, skip, kick) but no secret knowledge.
-- Eliminated players: watch the public game until it ends.
+- Eliminated players: watch the public game until it ends and talk in a private dead chat.
 ## 4. Game rules specification
 
 ### 4.1 Roles
@@ -72,8 +72,8 @@ All night actions resolve at once, in this order:
 - 'Nobody died last night.' (only when nothing else happened)
 ### 4.6 Day
 
-- Discussion: face to face, with a timer.
-- Voting: every living player votes for one living player other than themselves (abstaining is allowed). Individual votes are never revealed. After everyone has voted or the timer ends, only the total votes each player received are shown.
+- Discussion: face to face, with a timer. Living players also have a text day chat that everyone alive can read.
+- Voting: every living player votes for one living player other than themselves (abstaining is allowed). Individual votes are never revealed. After everyone has voted or the timer ends, only the total votes each player received are shown. The client briefly builds suspense before revealing the totals.
 - The player with the most votes is eliminated and their card is shown. A tie means nobody is eliminated.
 ### 4.7 Win conditions
 
@@ -83,7 +83,7 @@ Checked after dawn and after every vote.
 - Mafia wins when living Mafia is greater than or equal to living non-Mafia (this includes 1 vs 1 and 2 vs 2). Reason: at parity the Mafia can force a tied vote and then kill at night, so playing on only wastes time.
 ### 4.8 Eliminated players
 
-They cannot act or vote. They see public information only. The role of an eliminated or removed player is public.
+They cannot act or vote. They see public information only. The role of an eliminated or removed player is public. Eliminated players can talk in a dead-only chat. The server decides the chat channel from alive status, so living players never receive dead-chat messages.
 
 ## 5. Functional requirements
 
@@ -110,6 +110,12 @@ They cannot act or vote. They see public information only. The role of an elimin
 | FR-19 | A player who refreshes or loses connection can rejoin the same game | Must |
 | FR-20 | Room creator can pause, skip a phase, kick a player and restart | Should |
 | FR-21 | Play again in the same room with the same players | Should |
+| FR-22 | Living players can send day-chat messages during discussion | Should |
+| FR-23 | Eliminated players can send dead-chat messages that living players never receive | Should |
+| FR-24 | First visit shows a short guided tutorial, reopenable from the header | Should |
+| FR-25 | Room standings accumulate games, Town/Mafia wins and per-player results across rounds | Should |
+| FR-26 | Narration device can adjust volume, speaking rate and voice | Could |
+| FR-27 | Vote totals are revealed after a short suspense beat | Could |
 
 ## 6. Non-functional requirements
 
@@ -144,6 +150,11 @@ They cannot act or vote. They see public information only. The role of an elimin
 | Mafia win rule | Mafia count at least equal to non-Mafia | Proposed (you delegated) |
 | Abstaining in votes | Allowed | You (confirmed) |
 | Eliminated players | See public information only, not other roles | You (confirmed) |
+| Day chat | Living players only, during discussion, visible to all living players | You |
+| Dead chat | Eliminated players only; server filters it out for living players | You |
+| Narration controls | Volume, rate and voice stored on the narration device | Proposed |
+| Cross-round standings | Per-room games, team wins and per-player wins/survivals | Proposed |
+| Tutorial | First-visit guide with a header shortcut | Proposed |
 
 ## 8. Edge cases
 

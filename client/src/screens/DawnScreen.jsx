@@ -1,7 +1,7 @@
 import React from "react";
 import { Badge, Banner, Button, Card } from "../components/ui.jsx";
 import { CLIENT_EVENTS } from "../../../shared/events.js";
-import { Timer } from "../components/Timer.jsx";
+import { NarratorWait, Timer } from "../components/Timer.jsx";
 
 function playerName(view, id) {
   return view?.players?.find((p) => p.id === id)?.name || "Unknown";
@@ -38,6 +38,10 @@ export default function DawnScreen({ view, api }) {
             <p className="mt-2 text-sm text-slate-400">Public announcements for everyone.</p>
           </div>
           <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
+        </div>
+
+        <div className="mt-4">
+          <NarratorWait view={view} />
         </div>
 
         <div className="mt-6 space-y-3">

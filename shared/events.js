@@ -39,11 +39,13 @@ export const CLIENT_EVENTS = Object.freeze({
   NIGHT_LOCK: "night:lock",
   NIGHT_SAVE: "night:save",
   VOTE_CAST: "vote:cast",
+  CHAT_SEND: "chat:send",
   HOST_PAUSE: "host:pause",
   HOST_SKIP: "host:skip",
   HOST_KICK: "host:kick",
   HOST_RESTART: "host:restart",
   HOST_EXTEND: "host:extend",
+  NARRATOR_DONE: "narrator:done",
 });
 
 export const SERVER_EVENTS = Object.freeze({

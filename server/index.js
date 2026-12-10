@@ -53,6 +53,7 @@ export function createAppServer({ logger = console } = {}) {
     socket.on(CLIENT_EVENTS.VOTE_CAST, (payload, ack) =>
       rooms.submitAction(socket, ACTIONS.VOTE_CAST, payload, ack)
     );
+    socket.on(CLIENT_EVENTS.CHAT_SEND, (payload, ack) => rooms.sendChat(socket, payload, ack));
 
     // Allow clients to confirm role reveal (not in protocol table, but engine supports it;
     // server also auto-advances by timer).
@@ -66,12 +67,17 @@ export function createAppServer({ logger = console } = {}) {
     socket.on(CLIENT_EVENTS.HOST_RESTART, (payload, ack) => rooms.hostRestart(socket, payload, ack));
     socket.on(CLIENT_EVENTS.HOST_EXTEND, (payload, ack) => rooms.hostExtend(socket, payload, ack));
 
+    // The room creator's device reports each narration cue as finished so the
+    // server can unlock night actions exactly when the voice stops.
+    socket.on(CLIENT_EVENTS.NARRATOR_DONE, (payload, ack) => rooms.narratorDone(socket, payload, ack));
+
     // Dev tools (server enforces dev-mode)
     socket.on("dev:addBot", (payload, ack) => rooms.devAddBot(socket, payload, ack));
     socket.on("dev:removeBot", (payload, ack) => rooms.devRemoveBot(socket, payload, ack));
     socket.on("dev:fillBots", (payload, ack) => rooms.devFillBots(socket, payload, ack));
     socket.on("dev:setRoles", (payload, ack) => rooms.devSetRolePlan(socket, payload, ack));
     socket.on("dev:clearRoles", (payload, ack) => rooms.devClearRolePlan(socket, payload, ack));
+    socket.on("dev:renamePlayer", (payload, ack) => rooms.devRenamePlayer(socket, payload, ack));
 
     socket.on("disconnect", () => rooms.handleDisconnect(socket));
   });

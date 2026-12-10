@@ -5,6 +5,9 @@ import { PHASES, CLIENT_EVENTS, SERVER_EVENTS } from "../../shared/events.js";
 import { initAudio, playNarrationCue, stopNarration } from "./audio/narrator.js";
 import { Banner, Button, Card } from "./components/ui.jsx";
 import { HostControls } from "./components/HostControls.jsx";
+import { NarratorWait } from "./components/Timer.jsx";
+import { RulesDialog, WinConditionsBar } from "./components/GameRules.jsx";
+import TutorialDialog, { hasSeenTutorial } from "./components/Tutorial.jsx";
 import HomeScreen from "./screens/HomeScreen.jsx";
 import LobbyScreen from "./screens/LobbyScreen.jsx";
 import RoleRevealScreen from "./screens/RoleRevealScreen.jsx";
@@ -27,6 +30,8 @@ export default function App() {
   const [view, setView] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(() => !hasSeenTutorial());
 
   viewRef.current = view;
 
@@ -84,9 +89,13 @@ export default function App() {
     }
     function onNarratorCue(payload) {
       const sess = loadSession();
-      // Only play narration on creator's device (shared-device substitute) to avoid leaking who acts.
+      // Only the creator's device plays (and acknowledges) narration to avoid
+      // leaking who acts. The ack unlocks actions for everyone exactly when
+      // the voice for this cue finishes.
       if (payload?.cue && sess?.playerId && viewRef.current?.creatorId === sess.playerId) {
-        playNarrationCue(payload.cue);
+        playNarrationCue(payload.cue).then(() => {
+          socket.emit(CLIENT_EVENTS.NARRATOR_DONE, { cue: payload.cue, phase: payload.phase });
+        });
       }
     }
 
@@ -183,6 +192,12 @@ export default function App() {
                 Playing as <span className="font-semibold text-slate-200">{view.me.name}</span>
               </span>
             )}
+            <Button variant="ghost" className="min-h-[40px] px-3 py-2 text-sm" onClick={() => setTutorialOpen(true)}>
+              How to play
+            </Button>
+            <Button variant="secondary" className="min-h-[40px] px-3 py-2 text-sm" onClick={() => setRulesOpen(true)}>
+              Rules
+            </Button>
             {session && (
               <Button variant="ghost" className="min-h-[40px] px-3 py-2 text-sm" onClick={handleLeave}>
                 Leave
@@ -190,6 +205,13 @@ export default function App() {
             )}
           </div>
         </header>
+
+        <WinConditionsBar onOpenRules={() => setRulesOpen(true)} className="mb-4" />
+        {view?.narrationEndsAt && (
+          <div className="mb-4">
+            <NarratorWait view={view} />
+          </div>
+        )}
 
         {error && <Banner tone="error" className="mb-4">{error}</Banner>}
         {notice && !error && <Banner tone="info" className="mb-4">{notice}</Banner>}
@@ -224,6 +246,9 @@ export default function App() {
           Keep this tab open. If you refresh, you will rejoin automatically.
         </footer>
       </div>
+
+      <RulesDialog open={rulesOpen} onClose={() => setRulesOpen(false)} view={view} />
+      <TutorialDialog open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
     </div>
   );
 }
@@ -238,6 +263,7 @@ function pickScreen(view, session) {
 
   const nightPhase = phase === PHASES.NIGHT_MAFIA || phase === PHASES.NIGHT_DOCTOR;
   if (nightPhase) {
+    if (me && !me.alive) return "SPECTATOR";
     if (view.night?.canAct && me?.alive) {
       if (phase === PHASES.NIGHT_MAFIA) return "NIGHT_MAFIA";
       if (phase === PHASES.NIGHT_DOCTOR) return "NIGHT_DOCTOR";

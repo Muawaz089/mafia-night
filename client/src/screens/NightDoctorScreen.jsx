@@ -1,16 +1,19 @@
 import React, { useMemo, useState } from "react";
 import { Badge, Banner, Button, Card } from "../components/ui.jsx";
-import { Timer } from "../components/Timer.jsx";
+import { NarratorWait, Timer, useCountdown } from "../components/Timer.jsx";
 import { CLIENT_EVENTS } from "../../../shared/events.js";
 
 export default function NightDoctorScreen({ view, api }) {
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const mySave = view?.night?.mySave?.targetId || null;
+  const narration = useCountdown(view?.narrationEndsAt);
+  const narrating = !!narration && narration.remainingMs > 0;
 
   const targets = useMemo(() => (view?.players || []).filter((p) => p.alive), [view]);
 
   async function save(targetId) {
+    if (narrating) return;
     setBusy("save"); setMsg("");
     const res = await api(CLIENT_EVENTS.NIGHT_SAVE, { targetId });
     if (!res?.ok) setMsg(res?.error?.message || "Could not save target.");
@@ -31,6 +34,8 @@ export default function NightDoctorScreen({ view, api }) {
           <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
 
+        {narrating && <NarratorWait view={view} className="mt-4" />}
+
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
           {targets.map((p) => {
             const selected = p.id === mySave;
@@ -39,7 +44,7 @@ export default function NightDoctorScreen({ view, api }) {
               <button
                 key={p.id}
                 onClick={() => save(p.id)}
-                disabled={busy !== ""}
+                disabled={busy !== "" || narrating}
                 className={`flex min-h-[56px] items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed ${selected ? "border-emerald-400 bg-emerald-950/40 text-white ring-2 ring-emerald-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"}`}
               >
                 <span className="font-semibold">
@@ -61,7 +66,9 @@ export default function NightDoctorScreen({ view, api }) {
           <div className="text-xs uppercase tracking-wide text-slate-500">Current save</div>
           <div className="mt-2 text-xl font-bold text-slate-100">{savedName || "No one selected"}</div>
           <p className="mt-3 text-sm text-slate-400">
-            You can change your choice until the night ends. If you select no one, no save is made.
+            {narrating
+              ? "Wait for the narrator before acting."
+              : "You can change your choice until the night ends. If you select no one, no save is made."}
           </p>
         </div>
         <Banner tone="info" className="mt-4">

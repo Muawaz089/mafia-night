@@ -7,8 +7,14 @@ import { getLanIps } from "./config/network.js";
 import { ROLE_IDS } from "./engine/roles.js";
 import { projectView } from "./views.js";
 import { TimerService } from "./timers.js";
+import { applyGameToStandings, emptyStandings } from "./standings.js";
+import { estimateNarrationMs } from "../shared/narration.js";
 
 const ROOM_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no look-alikes
+const CHAT_MAX_LENGTH = 200;
+const CHAT_MAX_MESSAGES = 120;
+const CHAT_WINDOW_MS = 2000;
+const CHAT_MAX_PER_WINDOW = 4;
 
 export class RoomManager {
   constructor({ io, logger = console } = {}) {
@@ -26,6 +32,7 @@ export class RoomManager {
     this.timers.clearAll();
     for (const room of this.rooms.values()) {
       if (room.botTimer) clearTimeout(room.botTimer);
+      this.clearNarration(room);
     }
   }
 
@@ -39,7 +46,16 @@ export class RoomManager {
   }
 
   viewFor(room, playerId) {
-    return { ...projectView(room.game, playerId), meta: this.roomMeta() };
+    return {
+      ...projectView(room.game, playerId, {
+        ownerId: room.ownerId,
+        chat: room.chat,
+        hostNotes: room.hostNotes,
+        standings: room.standings,
+      }),
+      narrationEndsAt: room.narration ? room.narration.endsAt : null,
+      meta: this.roomMeta(),
+    };
   }
 
   createRoom(socket, payload = {}, ack) {
@@ -59,6 +75,7 @@ export class RoomManager {
         code,
         game: withPlayer.value,
         creatorId: creator.player.id,
+        ownerId: creator.player.id,
         tokens: new Map([[creator.player.id, creator.token]]),
         sockets: new Map([[creator.player.id, socket.id]]),
         paused: false,
@@ -68,6 +85,12 @@ export class RoomManager {
         devRolePlan: null,
         bots: new Set(),
         botTimer: null,
+        chat: [],
+        chatRate: new Map(), // playerId -> {count, resetAt}
+        standings: emptyStandings(), // accumulated across rounds in this room
+        hostNotes: "",
+        rate: new Map(), // playerId -> {count, resetAt}
+        narration: null, // active narration gate: { phase, pending, endsAt, timer }
       };
       this.commitGame(room, {
         ...room.game,
@@ -106,6 +129,7 @@ export class RoomManager {
         p.id === player.player.id ? { ...p, connected: true } : p
       );
       room.creatorId = room.creatorId || player.player.id;
+      room.ownerId = room.ownerId || room.creatorId;
       room.game.creatorId = room.creatorId;
       room.tokens.set(player.player.id, player.token);
       room.sockets.set(player.player.id, socket.id);
@@ -156,6 +180,12 @@ export class RoomManager {
       );
       room.emptySince = null;
       room.lastActivityAt = Date.now();
+      // Preserve original creator privileges on refresh/rejoin.
+      if (!room.ownerId && room.creatorId === playerId) room.ownerId = playerId;
+      if (room.ownerId === playerId) {
+        room.creatorId = playerId;
+        room.game.creatorId = playerId;
+      }
 
       this.bindSocket(socket, room.code, playerId);
       socket.join(room.code);
@@ -213,6 +243,18 @@ export class RoomManager {
         nextSettings[key] = v;
       }
     }
+    if (payload.settings && typeof payload.settings === "object") {
+      if (payload.settings.revealOnElimination !== undefined) {
+        nextSettings.revealOnElimination = !!payload.settings.revealOnElimination;
+      }
+      if (payload.settings.botSpeed !== undefined) {
+        const allowed = new Set(["slow", "normal", "fast"]);
+        if (!allowed.has(payload.settings.botSpeed)) {
+          return nack(ack, { code: "INVALID_SETTINGS", message: "Invalid bot speed." });
+        }
+        nextSettings.botSpeed = payload.settings.botSpeed;
+      }
+    }
     this.commitGame(room, { ...room.game, edition, settings: nextSettings });
     room.lastActivityAt = Date.now();
     this.emitState(room);
@@ -238,14 +280,20 @@ export class RoomManager {
     this.commitGame(room, next);
     room.lastActivityAt = Date.now();
     this.afterPhaseChange(room, prevPhase);
-    return ackOk(ack, { view: { ...projectView(room.game, playerId), meta: this.roomMeta() } });
+    return ackOk(ack, { view: this.viewFor(room, playerId) });
   }
 
   submitAction(socket, actionType, payload = {}, ack) {
     const ctx = this.contextForSocket(socket, ack);
     if (!ctx) return;
     const { room, playerId } = ctx;
+    if (!this.allowAction(room, playerId, actionType)) {
+      return nack(ack, { code: "RATE_LIMIT", message: "Too many actions. Please slow down." });
+    }
     if (room.paused) return nack(ack, { code: "PAUSED", message: "Game is paused." });
+    if (room.narration) {
+      return nack(ack, { code: "NARRATING", message: "Wait for the narrator to finish speaking." });
+    }
     const action = this.actionFromPayload(actionType, playerId, payload);
     if (!action) return nack(ack, { code: "INVALID_ACTION", message: "Invalid action payload." });
     const prevPhase = room.game.phase;
@@ -255,7 +303,74 @@ export class RoomManager {
     this.commitGame(room, result.value);
     room.lastActivityAt = Date.now();
     this.afterPhaseChange(room, prevPhase);
-    return ackOk(ack, { view: { ...projectView(room.game, playerId), meta: this.roomMeta() } });
+    return ackOk(ack, { view: this.viewFor(room, playerId) });
+  }
+
+  sendChat(socket, payload = {}, ack) {
+    const ctx = this.contextForSocket(socket, ack);
+    if (!ctx) return;
+    const { room, playerId, player } = ctx;
+    if (room.paused) return nack(ack, { code: "PAUSED", message: "Game is paused." });
+    if (room.game.phase === PHASES.LOBBY) {
+      return nack(ack, { code: "INVALID_PHASE", message: "Chat opens when the game starts." });
+    }
+    const text = typeof payload?.text === "string" ? payload.text.trim() : "";
+    if (!text) return nack(ack, { code: "INVALID_MESSAGE", message: "Message cannot be empty." });
+    if (text.length > CHAT_MAX_LENGTH) {
+      return nack(ack, { code: "INVALID_MESSAGE", message: `Messages are limited to ${CHAT_MAX_LENGTH} characters.` });
+    }
+    if (!this.allowChat(room, playerId)) {
+      return nack(ack, { code: "RATE_LIMIT", message: "You are sending messages too quickly." });
+    }
+
+    // The server decides the channel from alive status. Clients cannot request one.
+    let channel;
+    if (player.alive) {
+      if (room.game.phase !== PHASES.DISCUSSION) {
+        return nack(ack, { code: "INVALID_PHASE", message: "Living players can chat during discussion." });
+      }
+      channel = "public";
+    } else {
+      channel = "spectator";
+    }
+
+    const message = {
+      id: randomUUID(),
+      at: Date.now(),
+      channel,
+      fromId: player.id,
+      fromName: player.name,
+      text,
+    };
+    room.chat.push(message);
+    if (room.chat.length > CHAT_MAX_MESSAGES) {
+      room.chat.splice(0, room.chat.length - CHAT_MAX_MESSAGES);
+    }
+    room.lastActivityAt = Date.now();
+    this.emitState(room);
+    return ackOk(ack, { messageId: message.id, channel });
+  }
+
+  allowChat(room, playerId) {
+    const now = Date.now();
+    let bucket = room.chatRate.get(playerId);
+    if (!bucket || now > bucket.resetAt) {
+      bucket = { count: 0, resetAt: now + CHAT_WINDOW_MS };
+      room.chatRate.set(playerId, bucket);
+    }
+    bucket.count++;
+    return bucket.count <= CHAT_MAX_PER_WINDOW;
+  }
+
+  allowAction(room, playerId, actionType) {
+    const now = Date.now();
+    const key = `${playerId}:${actionType}`;
+    const bucket = room.rate.get(key) || { count: 0, resetAt: now + 1000 };
+    if (now > bucket.resetAt) { bucket.count = 0; bucket.resetAt = now + 1000; }
+    bucket.count++;
+    room.rate.set(key, bucket);
+    const limit = actionType === ACTIONS.NIGHT_SELECT ? 6 : 4; // per second
+    return bucket.count <= limit;
   }
 
   hostPause(socket, payload = {}, ack) {
@@ -345,8 +460,11 @@ export class RoomManager {
     if (room.creatorId !== playerId) return nack(ack, { code: "NOT_CREATOR", message: "Only the room creator can restart." });
     this.timers.clear(room.code);
     if (room.botTimer) { clearTimeout(room.botTimer); room.botTimer = null; }
+    this.clearNarration(room);
     room.paused = false;
     room.pausedRemainingMs = null;
+    room.chat = [];
+    room.chatRate.clear();
     this.commitGame(room, {
       ...room.game,
       phase: PHASES.LOBBY,
@@ -395,8 +513,12 @@ export class RoomManager {
     if (!isDevMode()) return nack(ack, { code: "DEV_ONLY", message: "Dev tools are disabled." });
     if (room.creatorId !== playerId) return nack(ack, { code: "NOT_CREATOR", message: "Only the room creator can use dev tools." });
     if (room.game.phase !== PHASES.LOBBY) return nack(ack, { code: "INVALID_PHASE", message: "Bots can only be added in lobby." });
-    const idx = room.game.players.filter((p) => p.isBot).length + 1;
-    const name = (typeof payload?.name === "string" && payload.name.trim()) ? payload.name.trim().slice(0, 24) : ("Bot " + idx);
+    const requested = typeof payload?.name === "string" ? payload.name.trim().slice(0, 24) : "";
+    let name = requested || this.nextBotName(room.game);
+    // Ensure uniqueness even if a custom/requested name collides.
+    if (room.game.players.some((p) => (p.name || "").trim().toLowerCase() === name.toLowerCase())) {
+      name = this.nextBotName(room.game);
+    }
     const bot = { id: randomUUID(), name, roleId: null, alive: true, connected: true, isBot: true };
     const result = engineAddPlayer(room.game, bot);
     if (!result.ok) return nack(ack, result.error);
@@ -433,8 +555,7 @@ export class RoomManager {
     if (room.game.phase !== PHASES.LOBBY) return nack(ack, { code: "INVALID_PHASE", message: "Bots can only be added in lobby." });
     const target = Math.min(getMaxPlayers(), Math.max(getMinPlayers(), Number(payload?.count) || getMinPlayers()));
     while (room.game.players.length < target) {
-      const idx = room.game.players.filter((p) => p.isBot).length + 1;
-      const bot = { id: randomUUID(), name: "Bot " + idx, roleId: null, alive: true, connected: true, isBot: true };
+      const bot = { id: randomUUID(), name: this.nextBotName(room.game), roleId: null, alive: true, connected: true, isBot: true };
       const result = engineAddPlayer(room.game, bot);
       if (!result.ok) return nack(ack, result.error);
       room.game = result.value;
@@ -444,6 +565,13 @@ export class RoomManager {
     room.lastActivityAt = Date.now();
     this.emitState(room);
     return ackOk(ack, { meta: this.roomMeta() });
+  }
+
+  nextBotName(game) {
+    const used = new Set(game.players.map((p) => (p.name || "").trim().toLowerCase()));
+    let i = 1;
+    while (used.has(("bot " + i).toLowerCase())) i++;
+    return "Bot " + i;
   }
 
   devSetRolePlan(socket, payload = {}, ack) {
@@ -471,6 +599,29 @@ export class RoomManager {
     if (!isDevMode()) return nack(ack, { code: "DEV_ONLY", message: "Dev tools are disabled." });
     if (room.creatorId !== playerId) return nack(ack, { code: "NOT_CREATOR", message: "Only the room creator can use dev tools." });
     room.devRolePlan = null;
+    return ackOk(ack, { ok: true });
+  }
+
+  devRenamePlayer(socket, payload = {}, ack) {
+    const ctx = this.contextForSocket(socket, ack);
+    if (!ctx) return;
+    const { room, playerId } = ctx;
+    if (!isDevMode()) return nack(ack, { code: "DEV_ONLY", message: "Dev tools are disabled." });
+    if (room.creatorId !== playerId) return nack(ack, { code: "NOT_CREATOR", message: "Only the room creator can use dev tools." });
+    if (room.game.phase !== PHASES.LOBBY) return nack(ack, { code: "INVALID_PHASE", message: "Names can only be changed in lobby." });
+    const targetId = payload?.playerId;
+    const name = typeof payload?.name === "string" ? payload.name.trim() : "";
+    if (!targetId || !name) return nack(ack, { code: "INVALID_NAME", message: "Player and name are required." });
+    if (name.length > 24) return nack(ack, { code: "INVALID_NAME", message: "Name is too long." });
+    const normalized = name.toLowerCase();
+    if (room.game.players.some((p) => p.id !== targetId && (p.name || "").trim().toLowerCase() === normalized)) {
+      return nack(ack, { code: "DUPLICATE_NAME", message: "Display names must be unique within a room." });
+    }
+    const target = room.game.players.find((p) => p.id === targetId);
+    if (!target) return nack(ack, { code: "UNKNOWN_PLAYER", message: "Player not found." });
+    room.game = { ...room.game, players: room.game.players.map((p) => p.id === targetId ? { ...p, name } : p) };
+    room.lastActivityAt = Date.now();
+    this.emitState(room);
     return ackOk(ack, { ok: true });
   }
 
@@ -533,15 +684,23 @@ export class RoomManager {
   }
 
   afterPhaseChange(room, prevPhase = null) {
-    this.schedulePhase(room);
+    const phaseChanged = prevPhase !== room.game.phase;
+    if (phaseChanged && room.game.phase === PHASES.GAME_OVER) {
+      room.standings = applyGameToStandings(room.standings, room.game);
+    }
+    if (phaseChanged) {
+      this.beginNarration(room, narratorCuesForTransition(prevPhase, room.game.phase));
+      this.schedulePhase(room);
+    }
     this.emitState(room);
-    this.maybeEmitNarration(room, prevPhase);
+    if (phaseChanged) this.maybeEmitNarration(room, prevPhase);
     this.scheduleBotActions(room);
   }
 
   schedulePhase(room) {
     this.timers.clear(room.code);
-    if (room.paused) {
+    if (room.paused || room.narration) {
+      // The phase timer does not start until the narrator has finished.
       this.commitGame(room, { ...room.game, phaseEndsAt: null });
       return;
     }
@@ -559,6 +718,58 @@ export class RoomManager {
     }
   }
 
+  beginNarration(room, cues = []) {
+    this.clearNarration(room);
+    if (!cues || cues.length === 0) return;
+    const totalMs = estimateNarrationMs(cues);
+    const narration = {
+      phase: room.game.phase,
+      pending: cues.length,
+      endsAt: Date.now() + totalMs,
+      timer: null,
+    };
+    narration.timer = setTimeout(() => {
+      narration.timer = null;
+      if (room.narration === narration) this.finishNarration(room);
+    }, totalMs);
+    if (typeof narration.timer.unref === "function") narration.timer.unref();
+    room.narration = narration;
+  }
+
+  clearNarration(room) {
+    const narration = room?.narration;
+    if (!narration) return;
+    if (narration.timer) clearTimeout(narration.timer);
+    room.narration = null;
+  }
+
+  finishNarration(room) {
+    const narration = room.narration;
+    if (!narration) return;
+    if (narration.timer) clearTimeout(narration.timer);
+    room.narration = null;
+    room.lastActivityAt = Date.now();
+    if (!room.paused) {
+      this.schedulePhase(room);
+      this.scheduleBotActions(room);
+    }
+    this.emitState(room);
+  }
+
+  narratorDone(socket, payload = {}, ack) {
+    const ctx = this.contextForSocket(socket, ack);
+    if (!ctx) return;
+    const { room, playerId } = ctx;
+    // Only the shared narration device (room creator) may unlock the phase.
+    if (room.creatorId !== playerId) return ackOk(ack, { ignored: true });
+    const narration = room.narration;
+    if (!narration) return ackOk(ack, { ignored: true });
+    if (payload?.phase && payload.phase !== narration.phase) return ackOk(ack, { ignored: true });
+    narration.pending = Math.max(0, narration.pending - 1);
+    if (narration.pending === 0) this.finishNarration(room);
+    return ackOk(ack, { pending: narration.pending });
+  }
+
   maybeEmitNarration(room, prevPhase = null) {
     if (prevPhase === room.game.phase) return;
     const cues = narratorCuesForTransition(prevPhase, room.game.phase);
@@ -570,13 +781,24 @@ export class RoomManager {
   scheduleBotActions(room) {
     if (!isDevMode()) return;
     if (room.botTimer) { clearTimeout(room.botTimer); room.botTimer = null; }
-    if (room.paused) return;
+    if (room.paused || room.narration) return;
     if (room.game.phase === PHASES.GAME_OVER || room.game.phase === PHASES.LOBBY) return;
+    const delay = this.botActionDelayMs(room.game.phase);
     room.botTimer = setTimeout(() => {
       room.botTimer = null;
       this.runBotActions(room.code);
-    }, 50);
+    }, delay);
     if (typeof room.botTimer.unref === "function") room.botTimer.unref();
+  }
+
+  botActionDelayMs(phase) {
+    switch (phase) {
+      case PHASES.ROLE_REVEAL: return 1500;
+      case PHASES.NIGHT_MAFIA: return 8000;
+      case PHASES.NIGHT_DOCTOR: return 6000;
+      case PHASES.VOTE: return 5000;
+      default: return 2000;
+    }
   }
 
   runBotActions(roomCode) {
@@ -592,7 +814,6 @@ export class RoomManager {
       if (!player) continue;
       const actions = this.legalBotActions(room.game, player);
       if (actions.length === 0) continue;
-      // pick a random legal action
       const action = actions[Math.floor(Math.random() * actions.length)];
       const result = applyAction(room.game, action);
       if (result.ok) {
@@ -601,10 +822,50 @@ export class RoomManager {
       }
     }
 
+    // If no humans can act in this phase, auto-complete to avoid deadlocks in bot-only games.
+    if (room.game.phase === prevPhase && this.shouldAutoAdvanceBotPhase(room.game)) {
+      const adv = applyAction(room.game, { type: ACTIONS.ADVANCE });
+      if (adv.ok) {
+        this.commitGame(room, adv.value);
+        changed = true;
+      }
+    }
+
     if (changed) {
       room.lastActivityAt = Date.now();
       this.afterPhaseChange(room, prevPhase);
     }
+  }
+
+  shouldAutoAdvanceBotPhase(game) {
+    const phase = game.phase;
+    if (phase === PHASES.ROLE_REVEAL) {
+      return game.players.every((p) => p.isBot || !!game.roleConfirmations?.[p.id]);
+    }
+    if (phase === PHASES.NIGHT_MAFIA) {
+      const humans = game.players.filter((p) => !p.isBot && p.alive && p.roleId === ROLE_IDS.MAFIA);
+      if (humans.length > 0) return false;
+      const aliveMafia = game.players.filter((p) => p.alive && p.roleId === ROLE_IDS.MAFIA);
+      return aliveMafia.every((m) => {
+        const k = (game.night.kills || []).find((x) => x.mafiaId === m.id);
+        return k && (k.locked || k.targetId);
+      });
+    }
+    if (phase === PHASES.NIGHT_DOCTOR) {
+      const humanDoc = game.players.find((p) => !p.isBot && p.alive && p.roleId === ROLE_IDS.DOCTOR);
+      if (humanDoc) return false;
+      const docAlive = game.players.some((p) => p.alive && p.roleId === ROLE_IDS.DOCTOR);
+      if (!docAlive) return true;
+      const save = game.night?.save;
+      return !!(save && save.doctorId);
+    }
+    if (phase === PHASES.VOTE) {
+      const humanVoters = game.players.filter((p) => !p.isBot && p.alive);
+      if (humanVoters.length > 0) return false;
+      const living = game.players.filter((p) => p.alive);
+      return living.length > 0 && living.every((p) => Object.prototype.hasOwnProperty.call(game.votes || {}, p.id));
+    }
+    return false;
   }
 
   legalBotActions(game, player) {
@@ -620,23 +881,16 @@ export class RoomManager {
 
     if (phase === PHASES.NIGHT_MAFIA && player.roleId === ROLE_IDS.MAFIA) {
       const kill = (game.night.kills || []).find((k) => k.mafiaId === player.id);
-      if (!kill) return actions;
-      if (!kill.locked) {
-        const targets = game.players.filter((p) => p.alive && p.id !== player.id && p.roleId !== ROLE_IDS.MAFIA);
-        if (!kill.targetId && targets.length > 0) {
-          for (const t of targets) actions.push({ type: ACTIONS.NIGHT_SELECT, playerId: player.id, targetId: t.id });
-        } else if (kill.targetId) {
-          actions.push({ type: ACTIONS.NIGHT_LOCK, playerId: player.id });
-          // also allow changing target
-          for (const t of targets) if (t.id !== kill.targetId) actions.push({ type: ACTIONS.NIGHT_SELECT, playerId: player.id, targetId: t.id });
-        }
-      }
+      if (!kill || kill.locked || kill.targetId) return actions; // wait for timer/human lock
+      const targets = game.players.filter((p) => p.alive && p.id !== player.id && p.roleId !== ROLE_IDS.MAFIA);
+      for (const t of targets) actions.push({ type: ACTIONS.NIGHT_SELECT, playerId: player.id, targetId: t.id });
       return actions;
     }
 
     if (phase === PHASES.NIGHT_DOCTOR && player.roleId === ROLE_IDS.DOCTOR) {
+      const save = game.night?.save;
+      if (save && save.doctorId === player.id) return actions; // already chose
       const targets = game.players.filter((p) => p.alive);
-      // can save (including self); allow no-op by not forcing
       for (const t of targets) actions.push({ type: ACTIONS.NIGHT_SAVE, playerId: player.id, targetId: t.id });
       return actions;
     }
@@ -677,6 +931,8 @@ export class RoomManager {
   }
 
   reassignCreator(room) {
+    // Never transfer original creator ownership away (so refresh can reclaim).
+    if (room.ownerId) return;
     const next = room.game.players.find((p) => p.connected && !p.isBot && p.id !== room.creatorId);
     if (next) {
       room.creatorId = next.id;
@@ -709,6 +965,7 @@ export class RoomManager {
       const emptyMs = room.emptySince ? now - room.emptySince : null;
       if ((emptyMs !== null && emptyMs > 30 * 60 * 1000) || idleMs > 30 * 60 * 1000) {
         this.timers.clear(code);
+        this.clearNarration(room);
         if (room.botTimer) clearTimeout(room.botTimer);
         this.rooms.delete(code);
         for (const [sid, binding] of this.socketIndex) {

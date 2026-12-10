@@ -1,6 +1,6 @@
 import React from "react";
 import { Card } from "../components/ui.jsx";
-import { Timer } from "../components/Timer.jsx";
+import { NarratorWait, Timer } from "../components/Timer.jsx";
 
 export default function NightSleepingScreen({ view }) {
   const isNight = view?.phase === "NIGHT_MAFIA" || view?.phase === "NIGHT_DOCTOR";
@@ -21,6 +21,9 @@ export default function NightSleepingScreen({ view }) {
             </p>
             <div className="mt-8">
               <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
+            </div>
+            <div className="mt-4">
+              <NarratorWait view={view} />
             </div>
             <div className="mt-10 w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900/40 p-4">
               <div className="text-xs uppercase tracking-wide text-slate-500">Tip</div>

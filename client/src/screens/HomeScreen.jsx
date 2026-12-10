@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Button, Card, Input, Select } from "../components/ui.jsx";
+import { RulesBody } from "../components/GameRules.jsx";
 
 function initialCodeFromUrl() {
   if (typeof window === "undefined") return "";
@@ -49,6 +50,10 @@ export default function HomeScreen({ onCreate, onJoin, busy }) {
               <li>Everyone joins with a name.</li>
               <li>Start the game and follow your private screen.</li>
             </ol>
+          </div>
+          <div className="mt-4 rounded-2xl border border-slate-800 bg-slate-950/50 p-4">
+            <div className="mb-3 font-semibold text-slate-200">Rules &amp; win conditions</div>
+            <RulesBody edition={edition} />
           </div>
         </Card>
 

@@ -3,7 +3,7 @@ import { CLIENT_EVENTS, SERVER_EVENTS, PHASES } from "../../shared/events.js";
 import { ROLE_IDS } from "../../server/engine/roles.js";
 
 export class BotClient {
-  constructor({ url, name, logger = null }) {
+  constructor({ url, name, logger = null, autoPlay = true, autoAckNarration = true }) {
     this.url = url;
     this.name = name;
     this.logger = logger;
@@ -13,8 +13,11 @@ export class BotClient {
     this.code = null;
     this.views = [];
     this.errors = [];
+    this.cues = [];
     this.latestView = null;
     this._connected = false;
+    this.autoPlay = autoPlay;
+    this.autoAckNarration = autoAckNarration;
   }
 
   async connect() {
@@ -29,6 +32,17 @@ export class BotClient {
       this._maybeAct(view).catch((e) => {
         this.errors.push({ type: "ACT_ERROR", message: e?.message || String(e) });
       });
+    });
+    this.socket.on(SERVER_EVENTS.NARRATOR_CUE, (payload) => {
+      this.cues.push(payload?.cue);
+      // Simulate a muted host device: acknowledge immediately so tests do not wait
+      // for the server's narration fallback timer.
+      if (this.autoAckNarration && this.latestView?.creatorId === this.playerId) {
+        this.emitAck(CLIENT_EVENTS.NARRATOR_DONE, {
+          cue: payload?.cue,
+          phase: payload?.phase,
+        }).catch(() => {});
+      }
     });
     this.socket.on(SERVER_EVENTS.ERROR, (err) => {
       this.errors.push(err);
@@ -85,6 +99,10 @@ export class BotClient {
     return this.emitAck(CLIENT_EVENTS.HOST_SKIP, {});
   }
 
+  async sendChat(text) {
+    return this.emitAck(CLIENT_EVENTS.CHAT_SEND, { text });
+  }
+
   async pause() {
     return this.emitAck(CLIENT_EVENTS.HOST_PAUSE, {});
   }
@@ -107,6 +125,7 @@ export class BotClient {
   }
 
   async _maybeAct(view) {
+    if (!this.autoPlay) return;
     if (!view || !view.me) return;
     const me = view.me;
     const phase = view.phase;

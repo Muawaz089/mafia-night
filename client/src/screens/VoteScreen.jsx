@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Badge, Banner, Button, Card } from "../components/ui.jsx";
-import { Timer } from "../components/Timer.jsx";
+import { NarratorWait, Timer, useCountdown } from "../components/Timer.jsx";
 import { CLIENT_EVENTS } from "../../../shared/events.js";
 
 export default function VoteScreen({ view, api }) {
@@ -9,11 +9,13 @@ export default function VoteScreen({ view, api }) {
   const [msg, setMsg] = useState("");
   const hasVoted = !!view?.vote?.hasVoted;
   const meId = view?.me?.id;
+  const narration = useCountdown(view?.narrationEndsAt);
+  const narrating = !!narration && narration.remainingMs > 0;
 
   const targets = useMemo(() => (view?.players || []).filter((p) => p.alive && p.id !== meId), [view, meId]);
 
   async function submit() {
-    if (selected === undefined) return;
+    if (selected === undefined || narrating) return;
     setBusy(true); setMsg("");
     const res = await api(CLIENT_EVENTS.VOTE_CAST, { targetId: selected });
     if (!res?.ok) setMsg(res?.error?.message || "Could not submit vote.");
@@ -32,6 +34,8 @@ export default function VoteScreen({ view, api }) {
           <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
 
+        {narrating && <NarratorWait view={view} className="mt-4" />}
+
         {hasVoted ? (
           <Banner tone="ok" className="mt-6">Vote submitted. Waiting for other players...</Banner>
         ) : (
@@ -43,7 +47,8 @@ export default function VoteScreen({ view, api }) {
                   <button
                     key={p.id}
                     onClick={() => setSelected(p.id)}
-                    className={`flex min-h-[56px] items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${isSelected ? "border-violet-400 bg-violet-950/40 text-white ring-2 ring-violet-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"}`}
+                    disabled={narrating}
+                    className={`flex min-h-[56px] items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 ${isSelected ? "border-violet-400 bg-violet-950/40 text-white ring-2 ring-violet-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"}`}
                   >
                     <span className="font-semibold">{p.name}</span>
                     {isSelected && <Badge tone="indigo">Selected</Badge>}
@@ -55,7 +60,8 @@ export default function VoteScreen({ view, api }) {
             <div className="mt-4">
               <button
                 onClick={() => setSelected(null)}
-                className={`flex min-h-[52px] w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${selected === null ? "border-slate-500 bg-slate-800 text-white ring-2 ring-slate-500/30" : "border-slate-800 bg-slate-950/20 text-slate-300 hover:bg-slate-900"}`}
+                disabled={narrating}
+                className={`flex min-h-[52px] w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 ${selected === null ? "border-slate-500 bg-slate-800 text-white ring-2 ring-slate-500/30" : "border-slate-800 bg-slate-950/20 text-slate-300 hover:bg-slate-900"}`}
               >
                 <span className="font-semibold">Abstain</span>
                 {selected === null && <Badge tone="slate">Selected</Badge>}
@@ -63,11 +69,11 @@ export default function VoteScreen({ view, api }) {
             </div>
 
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Button onClick={submit} disabled={selected === undefined || busy} className="w-full sm:w-auto">
+              <Button onClick={submit} disabled={selected === undefined || busy || narrating} className="w-full sm:w-auto">
                 {busy ? "Submitting..." : "Submit vote"}
               </Button>
               <span className="text-sm text-slate-400">
-                {selected === undefined ? "Pick a player or abstain." : selected === null ? "You are abstaining." : "Ready to submit."}
+                {narrating ? "Wait for the narrator before voting." : selected === undefined ? "Pick a player or abstain." : selected === null ? "You are abstaining." : "Ready to submit."}
               </span>
             </div>
             {msg && <Banner tone="error" className="mt-4">{msg}</Banner>}

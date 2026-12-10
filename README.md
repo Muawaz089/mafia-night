@@ -3,8 +3,10 @@
 Mobile-friendly multiplayer web version of the Mafia social deduction party game (6–15 players, one shared room, no separate human Host required).
 
 - **Editions**: Simple (Mafia, Doctor, Civilians) and Grandma (adds Grandma).
-- **Server-authoritative**: Roles, night actions, and individual votes never leave the server to unauthorized clients.
+- **Server-authoritative**: Roles, night actions, individual votes, and dead-only chat never leave the server to unauthorized clients.
 - **Built-in Moderator**: Automatic role dealing, server-side timers, hold-to-reveal cards, shared-device narration cues (with browser text-to-speech fallback), QR code join, and automatic win checks.
+- **Table talk**: Living players get a day chat during discussion. Eliminated players keep watching public events and get a private dead chat that is filtered out server-side for everyone still alive.
+- **Onboarding & recap**: A first-visit "How to play" guide, always-visible rules and win conditions, cross-round room standings, and a staged vote reveal.
 
 ---
 
@@ -53,7 +55,16 @@ npm run dev
 
 ### Narration Audio Tip
 - Narration cues (`night_start`, `mafia_wake`, `mafia_sleep`, `doctor_wake`, `doctor_sleep`, `dawn`, `vote_start`) play **only on the room creator's device** so player phones stay silent and don't leak who is acting.
+- Night/vote actions stay locked until the voice finishes on the creator's device, so Mafia, Doctor, and voters never act while the narrator is still speaking. The phase timer also starts after the voice, and a server fallback unlocks the game if the host device disconnects.
 - Tapping **Start game** (or **Test voice** in the Lobby) unlocks browser audio. If recorded clips (`/audio/<cue>.mp3` in `client/public/audio/`) are absent, the browser's built-in text-to-speech speaks the cues automatically.
+- The room creator can adjust narration **volume**, **speaking rate**, and **voice** in the Lobby. These settings are stored on that device only, because it is the device that plays the voice.
+- The rules and winning conditions are always shown under the header, on the home screen, and in the lobby; the **Rules** button opens the full list at any time, and **How to play** reopens the guided introduction.
+
+### Chat, Standings, and Tutorial
+- **Day chat** is open to living players during the Discussion phase. Messages are broadcast to everyone alive (and readable by eliminated spectators).
+- **Dead chat** is open to eliminated players during the rest of the game. The server tags each message's channel from the sender's alive status; clients cannot choose a channel, so living players never receive dead-chat messages.
+- Every finished round updates the room's **standings** (games played, Town/Mafia wins, and per-player wins/survivals). They appear on the game-over screen and in the lobby before the next round.
+- The first time a browser opens the app, a four-step **How to play** overlay appears. It can be reopened from the header and is remembered in `localStorage`.
 
 ### Troubleshooting Local Network Play
 - **Windows / macOS Firewall**: Allow incoming TCP connections on port `3000` (or Node.js) when prompted, or set the Wi-Fi network profile to Private.
@@ -106,7 +117,7 @@ Mafia Night uses **WebSockets (Socket.IO)** and stores active rooms **in memory*
 ```bash
 npm test
 ```
-Runs unit tests (setup, night resolution, voting, win check, QR code generation, narration cue transitions, simulation sanity) and full Socket.IO integration tests (hidden-information leak checks, reconnect/rejoin, host controls).
+Runs unit tests (setup, night resolution, voting, win check, standings, QR code generation, narration cue transitions, simulation sanity) and full Socket.IO integration tests (hidden-information leak checks, chat channel isolation, reconnect/rejoin, host controls).
 
 ### Bot Balance Simulation
 Plays thousands of pure-engine games across player counts 6–15 for both Simple and Grandma editions and compares balance tuning variants:

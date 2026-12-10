@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Badge, Banner, Button, Card } from "../components/ui.jsx";
+import StandingsCard from "../components/Standings.jsx";
 import { CLIENT_EVENTS } from "../../../shared/events.js";
 
 function nameOf(view, id) {
@@ -105,6 +106,8 @@ export default function GameOverScreen({ view, api }) {
         )}
         {msg && <Banner tone="error" className="mt-4">{msg}</Banner>}
       </Card>
+
+      <StandingsCard standings={view?.standings} title="Standings across rounds" />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
         <Card className="p-6 sm:p-8">
