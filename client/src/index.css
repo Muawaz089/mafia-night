@@ -846,6 +846,18 @@ html {
   letter-spacing: -.025em;
 }
 
+.game-card h3 {
+  letter-spacing: -.01em;
+}
+
+.kicker {
+  font-size: .72rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+}
+
 .host-panel {
   border-color: var(--edge);
   background: #1b1419;
@@ -1083,3 +1095,43 @@ html {
   .death-screen-leaving { animation: death-out 300ms ease-in both; }
 }
 
+
+.snowfall-layer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 60;
+}
+
+.snowfall-flake {
+  position: absolute;
+  top: 0;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.85);
+  animation: snowfall linear infinite;
+}
+
+@keyframes snowfall {
+  0% {
+    transform: translate3d(0, -5vh, 0);
+  }
+  25% {
+    transform: translate3d(var(--drift, 0px), 25vh, 0);
+  }
+  50% {
+    transform: translate3d(var(--drift, 0px), 50vh, 0);
+  }
+  75% {
+    transform: translate3d(calc(var(--drift, 0px) * -1), 75vh, 0);
+  }
+  100% {
+    transform: translate3d(0, 105vh, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowfall-flake {
+    animation: none;
+  }
+}

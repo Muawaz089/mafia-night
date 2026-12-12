@@ -30,7 +30,7 @@ export function VoteTally({ players = [], totals = {}, eliminatedId }) {
           ))}
         </ol>
       ) : (
-        <p className="text-sm text-slate-400">No candidate received a vote.</p>
+        <p className="text-sm text-bone-muted">No candidate received a vote.</p>
       )}
     </section>
   );

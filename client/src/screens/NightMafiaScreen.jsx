@@ -42,9 +42,9 @@ export default function NightMafiaScreen({ view, api }) {
       <Card className="p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-rose-300">Night · Mafia</p>
-            <h2 className="mt-2 text-3xl font-black text-white">Choose a target</h2>
-            <p className="mt-2 text-sm text-slate-400">Select a living player, then press Kill to lock it in.</p>
+            <p className="kicker text-mafia">Night · Mafia</p>
+            <h2 className="mt-2 text-3xl font-bold text-bone">Choose a target</h2>
+            <p className="mt-2 text-sm text-bone-muted">Select a living player, then press Kill to lock it in.</p>
           </div>
           <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
@@ -59,7 +59,7 @@ export default function NightMafiaScreen({ view, api }) {
                 key={p.id}
                 onClick={() => select(p.id)}
                 disabled={locked || busy !== "" || narrating}
-                className={`flex min-h-[56px] items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed ${selected ? "border-rose-400 bg-rose-950/40 text-white ring-2 ring-rose-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"} ${locked ? "opacity-80" : ""}`}
+                className={`flex min-h-[56px] items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass disabled:cursor-not-allowed ${selected ? "border-mafia bg-mafia-bg/40 text-bone ring-2 ring-mafia/30" : "border-line bg-ink-950/40 text-bone hover:bg-ink-900"} ${locked ? "opacity-80" : ""}`}
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <Avatar player={p} size="sm" />
@@ -84,7 +84,7 @@ export default function NightMafiaScreen({ view, api }) {
           >
             {locked ? "Kill locked" : busy === "lock" ? "Locking..." : "Kill"}
           </Button>
-          <div className="text-sm text-slate-400">
+          <div className="text-sm text-bone-muted">
             {narrating
               ? "Wait for the narrator before acting."
               : locked
@@ -99,24 +99,24 @@ export default function NightMafiaScreen({ view, api }) {
       </Card>
 
       <Card className="p-6 sm:p-8">
-        <h3 className="text-lg font-bold text-white">Your Mafia partner</h3>
+        <h3 className="text-lg font-bold text-bone">Your Mafia partner</h3>
         {partner ? (
           <div className="mt-4 space-y-4">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-4">
+            <div className="rounded-xl border border-line bg-ink-950/40 p-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2">
                   <Avatar player={partner} size="sm" />
                   <div className="min-w-0">
-                    <div className="truncate font-semibold text-slate-100">{partner.name}</div>
-                    <div className="text-xs text-slate-500">{partner.alive ? "Alive" : "Eliminated"}</div>
+                    <div className="truncate font-semibold text-bone">{partner.name}</div>
+                    <div className="text-xs text-bone-muted">{partner.alive ? "Alive" : "Eliminated"}</div>
                   </div>
                 </div>
                 <Badge tone={partner.alive ? "green" : "slate"}>{partner.alive ? "Partner" : "Down"}</Badge>
               </div>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-4">
-              <div className="text-xs uppercase tracking-wide text-slate-500">Partner selection</div>
-              <div className="mt-2 text-base font-semibold text-slate-100">
+            <div className="rounded-xl border border-line bg-ink-950/40 p-4">
+              <div className="kicker text-bone-muted">Partner selection</div>
+              <div className="mt-2 text-base font-semibold text-bone">
                 {partner.selection?.targetId
                   ? (view.players.find((p) => p.id === partner.selection.targetId)?.name || "Unknown")
                   : "No selection yet"}
@@ -131,12 +131,12 @@ export default function NightMafiaScreen({ view, api }) {
                 )}
               </div>
             </div>
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-bone-muted">
               You can see your partner's current choice. Both kills resolve at dawn.
             </p>
           </div>
         ) : (
-          <p className="mt-4 text-sm text-slate-400">No partner in this game.</p>
+          <p className="mt-4 text-sm text-bone-muted">No partner in this game.</p>
         )}
       </Card>
     </div>

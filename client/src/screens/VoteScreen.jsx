@@ -34,9 +34,9 @@ export default function VoteScreen({ view, api }) {
       <Card className="p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-violet-300">Day · Vote</p>
-            <h2 className="mt-2 text-3xl font-black text-white">Cast your vote</h2>
-            <p className="mt-2 text-sm text-slate-400">Choose one player to eliminate, or abstain. Your vote is secret.</p>
+            <p className="kicker text-dead">Day · Vote</p>
+            <h2 className="mt-2 text-3xl font-bold text-bone">Cast your vote</h2>
+            <p className="mt-2 text-sm text-bone-muted">Choose one player to eliminate, or abstain. Your vote is secret.</p>
           </div>
           <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
@@ -60,7 +60,7 @@ export default function VoteScreen({ view, api }) {
                     aria-pressed={isSelected}
                     onClick={() => setSelected(p.id)}
                     disabled={narrating}
-                    className={`flex min-h-[56px] items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 ${isSelected ? "border-violet-400 bg-violet-950/40 text-white ring-2 ring-violet-400/30" : "border-slate-800 bg-slate-950/40 text-slate-200 hover:bg-slate-900"}`}
+                    className={`flex min-h-[56px] items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass disabled:cursor-not-allowed disabled:opacity-60 ${isSelected ? "border-dead bg-dead-bg/40 text-bone ring-2 ring-dead/30" : "border-line bg-ink-950/40 text-bone hover:bg-ink-900"}`}
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <Avatar player={p} size="sm" />
@@ -78,15 +78,15 @@ export default function VoteScreen({ view, api }) {
                 aria-pressed={selected === null}
                 onClick={() => setSelected(null)}
                 disabled={narrating}
-                className={`flex min-h-[52px] w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 ${selected === null ? "border-slate-500 bg-slate-800 text-white ring-2 ring-slate-500/30" : "border-slate-800 bg-slate-950/20 text-slate-300 hover:bg-slate-900"}`}
+                className={`flex min-h-[52px] w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass disabled:cursor-not-allowed disabled:opacity-60 ${selected === null ? "border-line-strong bg-ink-800 text-bone ring-2 ring-line-strong/30" : "border-line bg-ink-950/20 text-bone-dim hover:bg-ink-900"}`}
               >
                 <span className="font-semibold">Abstain</span>
                 {selected === null && <Badge tone="slate">Selected</Badge>}
               </button>
             </div>
 
-            <div className="sticky bottom-2 z-10 mt-4 flex items-center justify-between gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 sm:static">
-              <span className="min-w-0 break-words text-sm text-slate-200" aria-live="polite">
+            <div className="sticky bottom-2 z-10 mt-4 flex items-center justify-between gap-2 rounded-xl border border-line-strong bg-ink-950 px-3 py-2 sm:static">
+              <span className="min-w-0 break-words text-sm text-bone" aria-live="polite">
                 {selectedPlayer ? `Selected: ${selectedPlayer.name}` : selected === null ? "Abstaining" : "Select a player or abstain"}
               </span>
               <Button onClick={submit} disabled={!canSubmit} className="shrink-0">
@@ -100,17 +100,17 @@ export default function VoteScreen({ view, api }) {
 
       <div className="space-y-6">
       <Card className="p-6 sm:p-8">
-        <h3 className="text-lg font-bold text-white">Voting rules</h3>
-        <ul className="mt-4 space-y-3 text-sm text-slate-300">
-          <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">You cannot vote for yourself.</li>
-          <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">Individual votes are never revealed.</li>
-          <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">Only total votes per player are shown after voting.</li>
-          <li className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">A Mafia player is eliminated only if they receive the most votes outright.</li>
+        <h3 className="text-lg font-bold text-bone">Voting rules</h3>
+        <ul className="mt-4 space-y-3 text-sm text-bone-dim">
+          <li className="rounded-xl border border-line bg-ink-950/40 px-4 py-3">You cannot vote for yourself.</li>
+          <li className="rounded-xl border border-line bg-ink-950/40 px-4 py-3">Individual votes are never revealed.</li>
+          <li className="rounded-xl border border-line bg-ink-950/40 px-4 py-3">Only total votes per player are shown after voting.</li>
+          <li className="rounded-xl border border-line bg-ink-950/40 px-4 py-3">A Mafia player is eliminated only if they receive the most votes outright.</li>
         </ul>
-        <h3 className="mt-6 text-sm font-semibold text-slate-200">Ineligible this round</h3>
+        <h3 className="mt-6 text-sm font-semibold text-bone">Ineligible this round</h3>
         <ul className="mt-2 space-y-2">
           {unavailable.map((player) => (
-            <li key={player.id} className="flex flex-wrap items-baseline justify-between gap-x-3 px-1 text-sm text-slate-400">
+            <li key={player.id} className="flex flex-wrap items-baseline justify-between gap-x-3 px-1 text-sm text-bone-muted">
               <span>{player.name}{player.id === meId ? " (you)" : ""}</span>
               <span>{player.alive ? "Self-votes are disabled" : "Eliminated"}</span>
             </li>

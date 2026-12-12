@@ -46,17 +46,17 @@ function ActiveHostControls({ view, api }) {
   }
 
   return (
-    <div className="host-panel mb-4 rounded-2xl border px-3 py-2.5">
+    <div className="host-panel mb-4 rounded-2xl border px-4 py-3" role="region" aria-label="Host controls">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Badge tone="amber">Host controls</Badge>
           {view.paused && <Badge tone="red">Paused</Badge>}
         </div>
 
-        <div className="host-actions flex flex-wrap items-center gap-1.5">
+        <div className="host-actions flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
-            className="min-h-[40px] px-3 py-1.5 text-xs"
+            size="sm"
             onClick={() => run("pause", CLIENT_EVENTS.HOST_PAUSE)}
             disabled={busy !== ""}
           >
@@ -66,7 +66,7 @@ function ActiveHostControls({ view, api }) {
           {phase === PHASES.DISCUSSION && (
             <Button
               variant="secondary"
-              className="min-h-[40px] px-3 py-1.5 text-xs"
+              size="sm"
               onClick={() => run("extend", CLIENT_EVENTS.HOST_EXTEND, { seconds: 30 })}
               disabled={busy !== "" || view.paused}
             >
@@ -76,7 +76,7 @@ function ActiveHostControls({ view, api }) {
 
           <Button
             variant="secondary"
-            className="min-h-[40px] px-3 py-1.5 text-xs"
+            size="sm"
             onClick={() => run("skip", CLIENT_EVENTS.HOST_SKIP)}
             disabled={busy !== "" || view.paused}
           >
@@ -86,7 +86,7 @@ function ActiveHostControls({ view, api }) {
           {isNarratorDevice && (
             <Button
               variant="ghost"
-              className="min-h-[40px] px-3 py-1.5 text-xs"
+              size="sm"
               onClick={toggleNarration}
               title="Toggle narration audio on this host device"
             >
@@ -96,8 +96,8 @@ function ActiveHostControls({ view, api }) {
 
           {!confirmRestart ? (
             <Button
-              variant="ghost"
-              className="min-h-[40px] px-3 py-1.5 text-xs text-rose-300 hover:bg-rose-950/40"
+              variant="dangerGhost"
+              size="sm"
               onClick={() => setConfirmRestart(true)}
               disabled={busy !== ""}
             >
@@ -107,7 +107,7 @@ function ActiveHostControls({ view, api }) {
             <div className="flex items-center gap-1.5">
               <Button
                 variant="danger"
-                className="min-h-[40px] px-3 py-1.5 text-xs"
+                size="sm"
                 onClick={() => run("restart", CLIENT_EVENTS.HOST_RESTART)}
                 disabled={busy !== ""}
               >
@@ -115,7 +115,7 @@ function ActiveHostControls({ view, api }) {
               </Button>
               <Button
                 variant="ghost"
-                className="min-h-[40px] px-2.5 py-1.5 text-xs"
+                size="sm"
                 onClick={() => setConfirmRestart(false)}
                 disabled={busy !== ""}
               >
@@ -125,7 +125,7 @@ function ActiveHostControls({ view, api }) {
           )}
         </div>
       </div>
-      {msg && <p className="mt-2 text-xs text-slate-300" role="status">{msg}</p>}
+      {msg && <p className="mt-2 text-xs text-bone-dim" role="status">{msg}</p>}
     </div>
   );
 }

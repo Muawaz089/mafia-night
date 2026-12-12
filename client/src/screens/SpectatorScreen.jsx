@@ -36,9 +36,9 @@ export default function SpectatorScreen({ view, api }) {
       <Card className="p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-slate-400">Spectator</p>
-            <h2 className="mt-2 text-3xl font-black text-white">You are out</h2>
-            <p className="mt-2 text-sm text-slate-400">
+            <p className="kicker text-bone-muted">Spectator</p>
+            <h2 className="mt-2 text-3xl font-bold text-bone">You are out</h2>
+            <p className="mt-2 text-sm text-bone-muted">
               You can watch public game information. You cannot act or vote.
             </p>
           </div>
@@ -50,11 +50,11 @@ export default function SpectatorScreen({ view, api }) {
         </Banner>
 
         <div className="mt-6">
-          <div className="text-sm font-semibold text-slate-200">Recent public events</div>
+          <div className="text-sm font-semibold text-bone">Recent public events</div>
           <div className="mt-3 space-y-2">
-            {lastPublic.length === 0 && <div className="text-sm text-slate-400">No events yet.</div>}
+            {lastPublic.length === 0 && <div className="text-sm text-bone-muted">No events yet.</div>}
             {lastPublic.map((e, i) => (
-              <div key={i} className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3 text-sm text-slate-300">
+              <div key={i} className="rounded-xl border border-line bg-ink-950/40 px-4 py-3 text-sm text-bone-dim">
                 {eventText(view, e)}
               </div>
             ))}
@@ -71,15 +71,15 @@ export default function SpectatorScreen({ view, api }) {
         />
 
         <Card className="p-6 sm:p-8">
-          <h3 className="text-lg font-bold text-white">Players</h3>
+          <h3 className="text-lg font-bold text-bone">Players</h3>
           <div className="mt-4 space-y-2">
             {(view?.players || []).map((p) => (
-              <div key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">
+              <div key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-ink-950/40 px-4 py-3">
                 <div className="flex min-w-0 items-center gap-2">
                   <Avatar player={p} size="sm" className={p.alive ? "" : "opacity-70 grayscale"} />
                   <div className="min-w-0">
-                    <div className="truncate font-medium text-slate-100">{p.name}{p.id === view?.me?.id ? <span className="text-slate-400"> (you)</span> : ""}</div>
-                    <div className="text-xs text-slate-500">{p.alive ? "Alive" : `Eliminated · ${p.roleId || "role"}`}</div>
+                    <div className="truncate font-medium text-bone">{p.name}{p.id === view?.me?.id ? <span className="text-bone-muted"> (you)</span> : ""}</div>
+                    <div className="text-xs text-bone-muted">{p.alive ? "Alive" : `Eliminated · ${p.roleId || "role"}`}</div>
                   </div>
                 </div>
                 <Badge tone={p.alive ? "green" : "slate"}>{p.alive ? "Alive" : "Out"}</Badge>

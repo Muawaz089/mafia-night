@@ -308,15 +308,15 @@ export default function LobbyScreen({ view, api }) {
       <Card className="p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-indigo-300">
+            <p className="kicker text-brass-bright">
               Lobby
             </p>
-            <h2 className="mt-2 text-3xl font-black text-white">Room {view.code}</h2>
-            <p className="mt-2 text-sm text-slate-400">
+            <h2 className="mt-2 text-3xl font-bold text-bone">Room {view.code}</h2>
+            <p className="mt-2 text-sm text-bone-muted">
               Share this code or scan the QR code to join.
             </p>
           </div>
-          <Button variant="secondary" onClick={copyCode} className="min-h-[44px]">
+          <Button variant="secondary" onClick={copyCode}>
             Copy code
           </Button>
         </div>
@@ -337,18 +337,18 @@ export default function LobbyScreen({ view, api }) {
           />
         </div>
 
-        <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-950/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-line bg-ink-950/40 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <span
-              className={`flex h-10 w-10 items-center justify-center rounded-full text-lg ${isReady ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40" : "bg-slate-800 text-slate-300"}`}
+              className={`flex h-10 w-10 items-center justify-center rounded-full text-lg ${isReady ? "bg-town/15 text-town ring-1 ring-town/40" : "bg-ink-800 text-bone-dim"}`}
             >
               {isReady ? "✓" : "○"}
             </span>
             <div>
-              <div className="text-sm font-semibold text-slate-100">
+              <div className="text-sm font-semibold text-bone">
                 {isReady ? "You're ready" : "Mark yourself ready"}
               </div>
-              <div className="text-xs text-slate-400">
+              <div className="text-xs text-bone-muted">
                 {allReadyNow
                   ? "Everyone is ready."
                   : `Waiting on ${
@@ -364,22 +364,22 @@ export default function LobbyScreen({ view, api }) {
             variant={isReady ? "secondary" : "primary"}
             onClick={toggleReady}
             disabled={busy === "ready"}
-            className="w-full min-h-[48px] sm:w-auto"
+            className="w-full sm:w-auto"
           >
             {busy === "ready" ? "Saving..." : isReady ? "Not ready" : "I'm ready"}
           </Button>
         </div>
 
-        <div className="mt-6 flex flex-col items-center gap-4 rounded-2xl border border-slate-800 bg-slate-950/40 p-4 sm:flex-row">
+        <div className="mt-6 flex flex-col items-center gap-4 rounded-2xl border border-line bg-ink-950/40 p-4 sm:flex-row">
           <QrCode value={joinUrl} size={140} className="shrink-0" />
           <div className="min-w-0 flex-1 text-center sm:text-left">
-            <div className="text-sm font-semibold text-slate-200">QR join</div>
-            <p className="mt-1 break-all text-xs text-slate-400">{joinUrl}</p>
+            <div className="text-sm font-semibold text-bone">QR join</div>
+            <p className="mt-1 break-all text-xs text-bone-muted">{joinUrl}</p>
             <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
               <Button
                 variant="secondary"
                 onClick={copyLink}
-                className="min-h-[40px] px-3 py-1.5 text-xs"
+                size="sm"
               >
                 Copy invite link
               </Button>
@@ -387,35 +387,35 @@ export default function LobbyScreen({ view, api }) {
                 href={displayUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
+                className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-line-strong bg-ink-900 px-3 py-1.5 text-xs font-semibold text-bone transition hover:bg-ink-800"
               >
                 Open public display
               </a>
               <Button
                 variant="ghost"
                 onClick={copyDisplayLink}
-                className="min-h-[40px] px-3 py-1.5 text-xs"
+                size="sm"
               >
                 Copy display link
               </Button>
             </div>
             {meta.publicUrl ? (
-              <p className="mt-2 text-xs text-emerald-300">
+              <p className="mt-2 text-xs text-town">
                 Public join link active — players can join from any Wi-Fi or mobile data.
               </p>
             ) : meta.sharePending ? (
-              <p className="mt-2 text-xs text-slate-400">
+              <p className="mt-2 text-xs text-bone-muted">
                 Preparing the public join link — it will appear here in a few seconds.
               </p>
             ) : (
               !hasLanAddress && (
-                <p className="mt-2 text-xs text-amber-300">
+                <p className="mt-2 text-xs text-warn">
                   No LAN address detected. Connect this laptop to Wi-Fi, or set LAN_HOST to your
                   network IP before starting the server.
                 </p>
               )
             )}
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-xs text-bone-muted">
               The public display shows the room code, phases, timers and public events only — never
               secret roles or dead chat.
             </p>
@@ -423,14 +423,14 @@ export default function LobbyScreen({ view, api }) {
         </div>
 
         {isCreator ? (
-          <div className="mt-6 space-y-4 rounded-2xl border border-slate-800 bg-slate-950/40 p-4">
+          <div className="mt-6 space-y-4 rounded-2xl border border-line bg-ink-950/40 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-sm font-semibold text-slate-200">Room settings</div>
+              <div className="text-sm font-semibold text-bone">Room settings</div>
               <div className="flex items-center gap-2">
                 <Button
                   variant="ghost"
                   onClick={toggleNarration}
-                  className="min-h-[36px] px-2.5 py-1 text-xs"
+                  size="xs"
                 >
                   {narration.enabled ? "🔊 Narration on" : "🔇 Muted"}
                 </Button>
@@ -438,28 +438,28 @@ export default function LobbyScreen({ view, api }) {
                   variant="secondary"
                   onClick={testNarration}
                   disabled={testingVoice}
-                  className="min-h-[36px] px-2.5 py-1 text-xs"
+                  size="xs"
                 >
                   {testingVoice ? "Testing..." : "Test voice"}
                 </Button>
               </div>
             </div>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-bone-muted">
               Narration plays from the host device. Test the voice before starting if you’re hosting
               from a phone.
             </p>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
-              <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+            <div className="rounded-xl border border-line bg-ink-950/40 p-3">
+              <div className="kicker text-bone-muted">
                 Narration on this device
               </div>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-bone-muted">
                 The room creator's device plays the voice. Recorded clips are used when available;
                 otherwise this device's text-to-speech speaks.
               </p>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <div className="mb-1 flex items-center justify-between text-xs text-slate-400">
+                  <div className="mb-1 flex items-center justify-between text-xs text-bone-muted">
                     <span>Volume</span>
                     <span>{Math.round(narration.volume * 100)}%</span>
                   </div>
@@ -470,12 +470,12 @@ export default function LobbyScreen({ view, api }) {
                     step="0.05"
                     value={narration.volume}
                     onChange={(e) => updateNarration({ volume: Number(e.target.value) })}
-                    className="w-full accent-indigo-400"
+                    className="w-full accent-brass"
                     aria-label="Narration volume"
                   />
                 </label>
                 <label className="block">
-                  <div className="mb-1 flex items-center justify-between text-xs text-slate-400">
+                  <div className="mb-1 flex items-center justify-between text-xs text-bone-muted">
                     <span>Speaking rate</span>
                     <span>{narration.rate.toFixed(2)}×</span>
                   </div>
@@ -486,7 +486,7 @@ export default function LobbyScreen({ view, api }) {
                     step="0.05"
                     value={narration.rate}
                     onChange={(e) => updateNarration({ rate: Number(e.target.value) })}
-                    className="w-full accent-indigo-400"
+                    className="w-full accent-brass"
                     aria-label="Narration speaking rate"
                   />
                 </label>
@@ -530,7 +530,7 @@ export default function LobbyScreen({ view, api }) {
                 ))}
               </Select>
             </div>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-bone-muted">
               {players.length} players · {effectiveMafia} Mafia vs{" "}
               {Math.max(0, players.length - effectiveMafia)} Town
               {mafiaBounds.max < 1
@@ -539,7 +539,7 @@ export default function LobbyScreen({ view, api }) {
             </p>
 
             <div>
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+              <div className="mb-2 kicker text-bone-muted">
                 Phase timers (seconds)
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -601,7 +601,7 @@ export default function LobbyScreen({ view, api }) {
                 variant="secondary"
                 onClick={saveTimers}
                 disabled={busy !== ""}
-                className="mt-3 min-h-[40px] px-3 py-1.5 text-xs"
+                size="sm" className="mt-3"
               >
                 {busy === "timers" ? "Saving..." : "Save timers & options"}
               </Button>
@@ -615,13 +615,13 @@ export default function LobbyScreen({ view, api }) {
               {busy === "start" ? "Starting..." : "Start game"}
             </Button>
             {!canStart && (
-              <p className="text-sm text-slate-400">
+              <p className="text-sm text-bone-muted">
                 You need at least {minPlayers} players to start (max {maxPlayers}). Add bots to fill
                 the room.
               </p>
             )}
             {canStart && !allReadyNow && (
-              <p className="text-sm text-slate-400">
+              <p className="text-sm text-bone-muted">
                 Waiting for{" "}
                 {players
                   .filter((p) => !p.isBot && !p.ready)
@@ -636,7 +636,7 @@ export default function LobbyScreen({ view, api }) {
             <Banner tone="info">
               Press Ready when you are set. The room creator can start once everyone is ready.
             </Banner>
-            <div className="grid grid-cols-2 gap-2 text-xs text-slate-400 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 text-xs text-bone-muted sm:grid-cols-4">
               <Stat label="Mafia" value={`${settings.mafiaSecs ?? 45}s`} />
               <Stat label="Doctor" value={`${settings.doctorSecs ?? 30}s`} />
               <Stat label="Discussion" value={`${settings.discussionSecs ?? 120}s`} />
@@ -646,9 +646,9 @@ export default function LobbyScreen({ view, api }) {
         )}
 
         {isCreator && meta.botsEnabled && (
-          <div className="mt-6 space-y-3 rounded-2xl border border-slate-800 bg-slate-950/40 p-4">
+          <div className="mt-6 space-y-3 rounded-2xl border border-line bg-ink-950/40 p-4">
             <div className="flex items-center justify-between gap-3">
-              <div className="text-sm font-semibold text-slate-200">Bots</div>
+              <div className="text-sm font-semibold text-bone">Bots</div>
               <Badge tone="indigo">{botCount} in room</Badge>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -677,14 +677,14 @@ export default function LobbyScreen({ view, api }) {
                 Fill to {minPlayers}
               </Button>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-bone-muted">
               Bots auto-ready and play from public information. Great for testing or filling a small
               group.
             </p>
           </div>
         )}
 
-        {msg && <p className="mt-4 text-sm text-slate-300">{msg}</p>}
+        {msg && <p className="mt-4 text-sm text-bone-dim">{msg}</p>}
       </Card>
 
       <div className="space-y-6">
@@ -698,14 +698,14 @@ export default function LobbyScreen({ view, api }) {
 
         <Card className="p-6 sm:p-8">
           <div className="flex items-center justify-between gap-3">
-            <h3 className="text-lg font-bold text-white">Players</h3>
+            <h3 className="text-lg font-bold text-bone">Players</h3>
             <Badge tone="indigo">{players.length} joined</Badge>
           </div>
           <ul className="mt-4 space-y-2">
             {players.map((p) => (
               <li
                 key={p.id}
-                className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3"
+                className="flex items-center justify-between rounded-xl border border-line bg-ink-950/40 px-4 py-3"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <Avatar player={p} size="md" />
@@ -713,14 +713,14 @@ export default function LobbyScreen({ view, api }) {
                     {isCreator && meta.devMode && editingNameId === p.id ? (
                       <div className="flex items-center gap-2">
                         <input
-                          className="w-full max-w-[180px] rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-slate-100"
+                          className="w-full max-w-[180px] rounded-lg border border-line-strong bg-ink-950 px-2 py-1 text-sm text-bone"
                           value={editingNameValue}
                           onChange={(e) => setEditingNameValue(e.target.value)}
                           maxLength={24}
                         />
                         <Button
                           variant="secondary"
-                          className="min-h-[32px] px-2 py-1 text-xs"
+                          size="xs"
                           onClick={() => saveRename(p.id)}
                           disabled={busy !== ""}
                         >
@@ -728,7 +728,7 @@ export default function LobbyScreen({ view, api }) {
                         </Button>
                         <Button
                           variant="ghost"
-                          className="min-h-[32px] px-2 py-1 text-xs"
+                          size="xs"
                           onClick={() => setEditingNameId(null)}
                           disabled={busy !== ""}
                         >
@@ -736,17 +736,17 @@ export default function LobbyScreen({ view, api }) {
                         </Button>
                       </div>
                     ) : (
-                      <div className="font-medium text-slate-100">
+                      <div className="font-medium text-bone">
                         <span className="truncate">{p.name}</span>
-                        {p.id === meId && <span className="text-slate-400"> (you)</span>}
-                        {p.isBot && <span className="text-amber-400"> (bot)</span>}
+                        {p.id === meId && <span className="text-bone-muted"> (you)</span>}
+                        {p.isBot && <span className="text-warn"> (bot)</span>}
                       </div>
                     )}
-                    <div className="text-xs text-slate-500">
+                    <div className="text-xs text-bone-muted">
                       {p.connected ? "Connected" : "Disconnected"}
                       {!p.isBot && (p.ready ? " · Ready" : " · Not ready")}
                     </div>
-                    <div className="text-xs text-slate-500">
+                    <div className="text-xs text-bone-muted">
                       {p.isBot ? "Bot player" : p.connected ? "Connected" : "Disconnected"}
                     </div>
                   </div>
@@ -763,7 +763,7 @@ export default function LobbyScreen({ view, api }) {
                   {isCreator && meta.devMode && editingNameId !== p.id && (
                     <Button
                       variant="ghost"
-                      className="min-h-[36px] px-2.5 py-1 text-xs"
+                      size="xs"
                       onClick={() => beginRename(p)}
                       disabled={busy !== ""}
                     >
@@ -773,7 +773,7 @@ export default function LobbyScreen({ view, api }) {
                   {isCreator && p.id !== meId && (
                     <Button
                       variant="ghost"
-                      className="min-h-[36px] px-2.5 py-1 text-xs text-rose-300 hover:bg-rose-950/40"
+                      size="xs" className="text-mafia"
                       onClick={() => kick(p.id, p.name)}
                       disabled={busy !== ""}
                     >
@@ -781,7 +781,7 @@ export default function LobbyScreen({ view, api }) {
                     </Button>
                   )}
                   <span
-                    className={`h-2.5 w-2.5 rounded-full ${p.connected ? "bg-emerald-400" : "bg-slate-600"}`}
+                    className={`h-2.5 w-2.5 rounded-full ${p.connected ? "bg-town" : "bg-ink-600"}`}
                     aria-label={p.connected ? "Connected" : "Disconnected"}
                   />
                 </div>
@@ -793,24 +793,24 @@ export default function LobbyScreen({ view, api }) {
         {isCreator && meta.devMode && players.length > 0 && (
           <Card className="p-6 sm:p-8">
             <div className="flex items-center justify-between gap-3">
-              <h3 className="text-lg font-bold text-white">Manual role assignment</h3>
+              <h3 className="text-lg font-bold text-bone">Manual role assignment</h3>
               <Badge tone="amber">DEV</Badge>
             </div>
-            <p className="mt-2 text-sm text-slate-400">
+            <p className="mt-2 text-sm text-bone-muted">
               Set exact roles for the next game start (useful for repeating scenarios).
             </p>
             <div className="mt-4 space-y-2">
               {players.map((p) => (
                 <label
                   key={p.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/40 px-3 py-2"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-line bg-ink-950/40 px-3 py-2"
                 >
-                  <span className="text-sm text-slate-200">
+                  <span className="text-sm text-bone">
                     {p.name}
                     {p.isBot ? " (bot)" : ""}
                   </span>
                   <select
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
+                    className="rounded-lg border border-line-strong bg-ink-950 px-3 py-2 text-sm text-bone"
                     value={effectiveAssignments[p.id] || "civilian"}
                     onChange={(e) =>
                       setAssignments((prev) => ({ ...prev, [p.id]: e.target.value }))
@@ -833,7 +833,7 @@ export default function LobbyScreen({ view, api }) {
                 Clear plan
               </Button>
             </div>
-            <p className="mt-3 text-xs text-slate-500">
+            <p className="mt-3 text-xs text-bone-muted">
               Counts must match the selected Mafia count ({effectiveMafia}) for {players.length}{" "}
               players ({view?.edition} edition).
             </p>
@@ -846,9 +846,9 @@ export default function LobbyScreen({ view, api }) {
 
 function Stat({ label, value }) {
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">
-      <div className="text-xs uppercase tracking-wide text-slate-500">{label}</div>
-      <div className="mt-1 text-base font-semibold text-slate-100">{value}</div>
+    <div className="rounded-xl border border-line bg-ink-950/40 px-4 py-3">
+      <div className="kicker text-bone-muted">{label}</div>
+      <div className="mt-1 text-base font-semibold text-bone">{value}</div>
     </div>
   );
 }

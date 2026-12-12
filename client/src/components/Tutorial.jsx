@@ -82,7 +82,7 @@ export default function TutorialDialog({ open, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/85 p-4"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink-950/85 p-4"
       onClick={finish}
       role="dialog"
       aria-modal="true"
@@ -92,10 +92,10 @@ export default function TutorialDialog({ open, onClose }) {
         <Card className="p-6 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-300">
+              <p className="kicker text-brass-bright">
                 How to play
               </p>
-              <h2 className="mt-1 text-2xl font-black text-white">Mafia Night in 4 steps</h2>
+              <h2 className="mt-1 text-2xl font-bold text-bone">Mafia Night in 4 steps</h2>
             </div>
             <Badge tone="indigo">
               {step + 1} / {STEPS.length}
@@ -109,20 +109,20 @@ export default function TutorialDialog({ open, onClose }) {
                 type="button"
                 onClick={() => setStep(i)}
                 className={`h-1.5 flex-1 rounded-full transition ${
-                  i <= step ? "bg-indigo-400" : "bg-slate-800"
+                  i <= step ? "bg-brass" : "bg-ink-800"
                 }`}
                 aria-label={`Step ${i + 1}: ${s.title}`}
               />
             ))}
           </div>
 
-          <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/50 p-5">
+          <div className="mt-6 rounded-2xl border border-line bg-ink-950/50 p-5">
             <Badge tone="slate">{current.tag}</Badge>
-            <h3 className="mt-3 text-xl font-bold text-white">{current.title}</h3>
-            <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-slate-300">
+            <h3 className="mt-3 text-xl font-bold text-bone">{current.title}</h3>
+            <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-bone-dim">
               {current.body.map((line) => (
                 <li key={line} className="flex gap-2">
-                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-400" />
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brass" />
                   <span>{line}</span>
                 </li>
               ))}
@@ -130,7 +130,7 @@ export default function TutorialDialog({ open, onClose }) {
           </div>
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-            <Button variant="ghost" onClick={finish} className="min-h-[44px] px-3 py-2 text-sm">
+            <Button variant="ghost" onClick={finish} size="sm">
               Skip guide
             </Button>
             <div className="flex gap-2">
@@ -138,14 +138,14 @@ export default function TutorialDialog({ open, onClose }) {
                 <Button
                   variant="secondary"
                   onClick={() => setStep((s) => Math.max(0, s - 1))}
-                  className="min-h-[44px] px-4 py-2 text-sm"
+                  size="sm"
                 >
                   Back
                 </Button>
               )}
               <Button
                 onClick={() => (isLast ? finish() : setStep((s) => s + 1))}
-                className="min-h-[44px] px-4 py-2 text-sm"
+                size="sm"
               >
                 {isLast ? "Got it" : "Next"}
               </Button>

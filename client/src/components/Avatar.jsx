@@ -1,14 +1,14 @@
 import React from "react";
 
 const COLOR_STYLES = {
-  rose: "bg-rose-500/15 text-rose-200 ring-rose-400/30",
-  amber: "bg-amber-500/15 text-amber-100 ring-amber-400/30",
-  emerald: "bg-emerald-500/15 text-emerald-100 ring-emerald-400/30",
-  sky: "bg-sky-500/15 text-sky-100 ring-sky-400/30",
-  violet: "bg-violet-500/15 text-violet-100 ring-violet-400/30",
-  orange: "bg-orange-500/15 text-orange-100 ring-orange-400/30",
-  teal: "bg-teal-500/15 text-teal-100 ring-teal-400/30",
-  indigo: "bg-indigo-500/15 text-indigo-100 ring-indigo-400/30",
+  rose: "bg-mafia/15 text-mafia ring-mafia/30",
+  amber: "bg-warn/15 text-warn ring-warn/30",
+  emerald: "bg-town/15 text-town ring-town/30",
+  sky: "bg-brass/15 text-brass-bright ring-brass/30",
+  violet: "bg-dead/15 text-dead ring-dead/30",
+  orange: "bg-warn/15 text-warn ring-warn/30",
+  teal: "bg-town/15 text-town ring-town/30",
+  indigo: "bg-brass/15 text-brass-bright ring-brass/30",
 };
 
 const SIZES = {
@@ -20,7 +20,7 @@ const SIZES = {
 };
 
 export default function Avatar({ player, size = "md", className = "" }) {
-  const tone = COLOR_STYLES[player?.color] || "bg-slate-800 text-slate-200 ring-slate-700";
+  const tone = COLOR_STYLES[player?.color] || "bg-ink-800 text-bone ring-line";
   return (
     <span
       aria-hidden="true"

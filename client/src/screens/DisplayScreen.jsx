@@ -53,7 +53,7 @@ function TimerBadge({ view }) {
   const narration = useCountdown(view?.narrationEndsAt);
   if (narration && narration.remainingMs > 0) {
     return (
-      <div className="rounded-2xl border border-indigo-500/30 bg-indigo-950/40 px-6 py-3 text-lg font-semibold text-indigo-200">
+      <div className="rounded-2xl border border-brass/30 bg-brass-bg/40 px-6 py-3 text-lg font-semibold text-brass-bright">
         Narrator speaking...
       </div>
     );
@@ -68,7 +68,7 @@ function TimerBadge({ view }) {
   if (!t) return null;
   return (
     <div
-      className={`rounded-2xl border px-6 py-3 text-3xl font-black tabular-nums ${
+      className={`rounded-2xl border px-6 py-3 text-3xl font-bold tabular-nums ${
         t.remainingSec <= 10
           ? "border-mafia/60 bg-mafia-bg text-mafia"
           : "border-line bg-ink-900/80 text-brass-bright"
@@ -102,7 +102,7 @@ function PlayerGrid({ view, big = false }) {
               {p.name}
               {p.isBot && <span className="ml-1 text-xs font-medium text-brass/80">bot</span>}
             </div>
-            <div className="text-xs uppercase tracking-wide text-bone-muted">
+            <div className="kicker text-bone-muted">
               {p.alive ? "Alive" : p.roleId ? ROLE_LABEL[p.roleId] || p.roleId : "Eliminated"}
             </div>
           </div>
@@ -223,7 +223,7 @@ export default function DisplayScreen({ view, code, connected, error }) {
             {phase === PHASES.LOBBY && (
               <div className="rounded-3xl border border-line bg-ink-900/70 p-8 text-center">
                 <div className="text-sm uppercase tracking-[0.3em] text-bone-muted">Join this room</div>
-                <div className="mt-3 font-mono text-7xl font-black tracking-[0.25em] text-brass">{view.code}</div>
+                <div className="mt-3 font-mono text-7xl font-bold tracking-[0.25em] text-brass">{view.code}</div>
                 <p className="mt-4 text-xl text-bone-dim">
                   Open the invite link or enter this code on your phone.
                 </p>
@@ -309,7 +309,7 @@ export default function DisplayScreen({ view, code, connected, error }) {
                 }`}
               >
                 <div className="text-sm uppercase tracking-[0.3em] text-bone-muted">Game over</div>
-                <h1 className="mt-3 font-display text-7xl font-black text-bone">{winnerLabel}</h1>
+                <h1 className="mt-3 font-display text-7xl font-bold text-bone">{winnerLabel}</h1>
                 <p className="mt-3 text-xl text-bone-dim">
                   {view.winner === "TOWN"
                     ? "Every Mafia has been eliminated."

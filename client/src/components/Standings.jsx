@@ -24,8 +24,8 @@ export default function StandingsCard({
     <Card className={`p-5 sm:p-6 ${className}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-lg font-bold text-white">{title}</h3>
-          <p className="mt-1 text-xs text-slate-400">
+          <h3 className="text-lg font-bold text-bone">{title}</h3>
+          <p className="mt-1 text-xs text-bone-muted">
             Accumulated across every round played in this room. A win counts for your team even if you were eliminated.
           </p>
         </div>
@@ -35,20 +35,20 @@ export default function StandingsCard({
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-2">
-        <div className="rounded-xl border border-emerald-900/60 bg-emerald-950/20 px-3 py-2">
-          <div className="text-xs font-semibold uppercase tracking-wide text-emerald-300/80">Town wins</div>
-          <div className="mt-0.5 text-2xl font-black text-emerald-300">{standings.townWins}</div>
+        <div className="rounded-xl border border-town/60 bg-town-bg/20 px-3 py-2">
+          <div className="kicker text-town/80">Town wins</div>
+          <div className="mt-0.5 text-2xl font-bold text-town">{standings.townWins}</div>
         </div>
-        <div className="rounded-xl border border-rose-900/60 bg-rose-950/20 px-3 py-2">
-          <div className="text-xs font-semibold uppercase tracking-wide text-rose-300/80">Mafia wins</div>
-          <div className="mt-0.5 text-2xl font-black text-rose-300">{standings.mafiaWins}</div>
+        <div className="rounded-xl border border-mafia/60 bg-mafia-bg/20 px-3 py-2">
+          <div className="kicker text-mafia/80">Mafia wins</div>
+          <div className="mt-0.5 text-2xl font-bold text-mafia">{standings.mafiaWins}</div>
         </div>
       </div>
 
       {rows.length > 0 && (
-        <div className="mt-4 max-h-72 overflow-auto rounded-xl border border-slate-800">
+        <div className="mt-4 max-h-72 overflow-auto rounded-xl border border-line">
           <table className="w-full text-left text-sm">
-            <thead className="sticky top-0 bg-slate-900 text-xs uppercase tracking-wide text-slate-400">
+            <thead className="sticky top-0 bg-ink-900 kicker text-bone-muted">
               <tr>
                 <th className="px-3 py-2 font-semibold">Player</th>
                 <th className="px-2 py-2 text-center font-semibold">Games</th>
@@ -58,10 +58,10 @@ export default function StandingsCard({
             </thead>
             <tbody>
               {rows.map((p) => (
-                <tr key={p.id} className="border-t border-slate-800/70 text-slate-300">
+                <tr key={p.id} className="border-t border-line/70 text-bone-dim">
                   <td className="max-w-[12rem] truncate px-3 py-2">{p.name}</td>
                   <td className="px-2 py-2 text-center">{p.games}</td>
-                  <td className="px-2 py-2 text-center font-semibold text-slate-100">{p.wins}</td>
+                  <td className="px-2 py-2 text-center font-semibold text-bone">{p.wins}</td>
                   {!compact && <td className="px-2 py-2 text-center">{p.survived}</td>}
                 </tr>
               ))}

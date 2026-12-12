@@ -36,8 +36,8 @@ export function PublicRoster({ view }) {
         {view.players.map((player) => (
           <li key={player.id} className="result-roster-row">
             <div className="min-w-0">
-              <div className="break-words font-semibold">{player.name}{player.id === view.me?.id && <span className="text-slate-400"> (you)</span>}</div>
-              {!player.alive && player.roleId && <div className="text-xs capitalize text-slate-400">{player.roleId}</div>}
+              <div className="break-words font-semibold">{player.name}{player.id === view.me?.id && <span className="text-bone-muted"> (you)</span>}</div>
+              {!player.alive && player.roleId && <div className="text-xs capitalize text-bone-muted">{player.roleId}</div>}
             </div>
             <Badge tone={player.alive ? "green" : "slate"}>{player.alive ? "Alive" : "Out"}</Badge>
           </li>

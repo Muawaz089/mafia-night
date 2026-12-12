@@ -159,7 +159,7 @@ export async function startServer({ port = process.env.PORT || 3000, logger = co
   // Open the port immediately. The tunnel can take a few seconds (or a
   // one-time download), and waiting here makes Vite's proxy report
   // ECONNREFUSED while the lobby is still loading.
-  await new Promise((resolve) => httpServer.listen(port, resolve));
+  await new Promise((resolve) => httpServer.listen(port, "0.0.0.0", resolve));
   const address = httpServer.address();
   const actualPort = typeof address === "object" && address ? address.port : port;
   logger.log?.(`Mafia Night server listening on port ${actualPort}`);

@@ -120,7 +120,7 @@ export default function GameOverScreen({ view, api }) {
   return (
     <div className="flex-1 space-y-6 py-2">
       <Confetti active />
-      <Card className={`p-6 sm:p-8 ${townWon ? "border-emerald-800/60 bg-emerald-950/20" : "border-rose-800/60 bg-rose-950/20"}`}>
+      <Card className={`p-6 sm:p-8 ${townWon ? "border-town/60 bg-town-bg/20" : "border-mafia/60 bg-mafia-bg/20"}`}>
         <p className="game-kicker">Game over</p>
         <div className="mt-4 space-y-3">
           <OutcomeScene heading="h2" kind={townWon ? "town" : "escape"} title={townWon ? "Town wins" : "Mafia wins"}
@@ -131,12 +131,16 @@ export default function GameOverScreen({ view, api }) {
           {ending?.endedAtPhase === PHASES.DAWN && <NightOutcomes view={view} />}
         </div>
         {finalVote && <VoteTally players={players} totals={finalVote.totals} eliminatedId={finalVote.eliminatedId} />}
-        {isCreator && (
-          <Button onClick={playAgain} disabled={busy} className="mt-4 w-full sm:w-auto">
-            {busy ? "Returning to lobby..." : "Play again (same room)"}
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+          {isCreator && (
+            <Button onClick={playAgain} disabled={busy} className="w-full sm:w-auto">
+              {busy ? "Returning to lobby..." : "Play again (same room)"}
+            </Button>
+          )}
+          <Button variant="secondary" className="w-full sm:w-auto" onClick={shareRecap}>
+            Share recap
           </Button>
-        )}
-        <Button variant="secondary" className="mt-4 sm:ml-2" onClick={shareRecap}>Share recap</Button>
+        </div>
         {!isCreator && (
           <Banner tone="info" className="mt-5">
             Waiting for the room creator to start another round in this room.
@@ -149,15 +153,15 @@ export default function GameOverScreen({ view, api }) {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
         <Card className="p-6 sm:p-8">
-          <h3 className="text-lg font-bold text-white">Roles revealed</h3>
+          <h3 className="text-lg font-bold text-bone">Roles revealed</h3>
           <div className="mt-4 space-y-2">
             {players.map((p) => (
-              <div key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">
+              <div key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-ink-950/40 px-4 py-3">
                 <div className="flex min-w-0 items-center gap-2">
                   <Avatar player={p} size="sm" />
                   <div className="min-w-0">
-                    <div className="truncate font-medium text-slate-100">{p.name}{p.id === view?.me?.id ? <span className="text-slate-400"> (you)</span> : ""}</div>
-                    <div className="text-xs text-slate-500">{p.alive ? "Survived" : "Eliminated"}</div>
+                    <div className="truncate font-medium text-bone">{p.name}{p.id === view?.me?.id ? <span className="text-bone-muted"> (you)</span> : ""}</div>
+                    <div className="text-xs text-bone-muted">{p.alive ? "Survived" : "Eliminated"}</div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -170,15 +174,15 @@ export default function GameOverScreen({ view, api }) {
         </Card>
 
         <Card className="p-6 sm:p-8">
-          <h3 className="text-lg font-bold text-white">Night-by-night log</h3>
+          <h3 className="text-lg font-bold text-bone">Night-by-night log</h3>
           <div className="mt-4 max-h-[520px] space-y-4 overflow-auto pr-1">
-            {rounds.length === 0 && <div className="text-sm text-slate-400">No events.</div>}
+            {rounds.length === 0 && <div className="text-sm text-bone-muted">No events.</div>}
             {rounds.map(([roundNum, entries]) => (
-              <div key={roundNum} className="rounded-2xl border border-slate-800 bg-slate-950/40 p-4">
-                <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-indigo-300">
+              <div key={roundNum} className="rounded-2xl border border-line bg-ink-950/40 p-4">
+                <div className="mb-2 kickerr text-brass-bright">
                   Night &amp; Day {roundNum}
                 </div>
-                <ul className="space-y-1.5 text-sm text-slate-300">
+                <ul className="space-y-1.5 text-sm text-bone-dim">
                   {entries.map((e, i) => (
                     <li key={i} className="leading-relaxed">
                       • {eventLine(view, e)}

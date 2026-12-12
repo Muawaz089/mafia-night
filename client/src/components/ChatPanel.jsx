@@ -56,27 +56,27 @@ export default function ChatPanel({
   return (
     <Card className={`flex flex-col p-5 sm:p-6 ${className}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-lg font-bold text-white">{isDeadChat ? "Dead chat" : "Day chat"}</h3>
+        <h3 className="text-lg font-bold text-bone">{isDeadChat ? "Dead chat" : "Day chat"}</h3>
         <Badge tone={isDeadChat ? "amber" : "indigo"}>
           {isDeadChat ? "Eliminated only" : "Living players"}
         </Badge>
       </div>
       {isDeadChat ? (
-        <p className="mt-2 text-xs text-amber-200/80">
+        <p className="mt-2 text-xs text-warn/80">
           Private to eliminated players. Living players never see this channel.
         </p>
       ) : (
-        <p className="mt-2 text-xs text-slate-400">
+        <p className="mt-2 text-xs text-bone-muted">
           Open to everyone alive during discussion and voting. Everyone alive can read it.
         </p>
       )}
 
       <div
         ref={listRef}
-        className="mt-4 h-64 space-y-2 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950/40 p-3"
+        className="mt-4 h-64 space-y-2 overflow-y-auto rounded-xl border border-line bg-ink-950/40 p-3"
       >
         {messages.length === 0 && (
-          <div className="flex h-full items-center justify-center text-center text-sm text-slate-500">
+          <div className="flex h-full items-center justify-center text-center text-sm text-bone-muted">
             {isDeadChat ? "No dead-chat messages yet." : "No messages yet. Start the conversation."}
           </div>
         )}
@@ -88,22 +88,22 @@ export default function ChatPanel({
               key={m.id || `${m.fromId}-${m.at}`}
               className={`flex gap-2 rounded-xl border px-3 py-2 ${
                 dead
-                  ? "border-amber-900/60 bg-amber-950/30"
+                  ? "border-warn/60 bg-warn-bg/30"
                   : mine
-                    ? "border-indigo-900/60 bg-indigo-950/30"
-                    : "border-slate-800 bg-slate-900/60"
+                    ? "border-brass/60 bg-brass-bg/30"
+                    : "border-line bg-ink-900/60"
               }`}
             >
               <Avatar player={{ avatar: m.avatar, color: m.color }} size="xs" className="mt-0.5" />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-semibold text-slate-200">
+                  <span className="font-semibold text-bone">
                     {mine ? "You" : m.fromName}
                   </span>
                   {dead && <Badge tone="amber" className="px-1.5 py-0.5 text-[10px]">Dead</Badge>}
-                  <span className="ml-auto text-slate-500">{timeOf(m.at)}</span>
+                  <span className="ml-auto text-bone-muted">{timeOf(m.at)}</span>
                 </div>
-                <p className="mt-1 break-words text-sm text-slate-300">{m.text}</p>
+                <p className="mt-1 break-words text-sm text-bone-dim">{m.text}</p>
               </div>
             </div>
           );
@@ -112,7 +112,7 @@ export default function ChatPanel({
 
       <form onSubmit={send} className="mt-3 flex gap-2">
         <input
-          className="min-h-[48px] w-full rounded-xl border border-slate-700 bg-slate-950/70 px-4 py-3 text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-400/30"
+          className="min-h-[48px] w-full rounded-xl border border-line-strong bg-ink-950/70 px-4 py-3 text-bone placeholder:text-bone-muted/70 focus:border-brass focus:outline-none focus:ring-2 focus:ring-brass/30"
           placeholder={canSend ? "Type a message..." : "Chat is closed right now"}
           maxLength={MAX_LENGTH}
           value={text}
@@ -122,20 +122,20 @@ export default function ChatPanel({
         />
         <Button
           type="submit"
-          className="min-h-[48px] shrink-0 px-4 py-3"
+          className="shrink-0"
           disabled={!canSend || busy || text.trim().length === 0}
         >
           {busy ? "..." : "Send"}
         </Button>
       </form>
       {!canSend && (
-        <p className="mt-2 text-xs text-slate-500">
+        <p className="mt-2 text-xs text-bone-muted">
           {isDeadChat
             ? "Dead chat is only available to eliminated players."
             : "Day chat opens for living players during discussion and voting."}
         </p>
       )}
-      {error && <p className="mt-2 text-xs text-rose-300">{error}</p>}
+      {error && <p className="mt-2 text-xs text-mafia">{error}</p>}
     </Card>
   );
 }

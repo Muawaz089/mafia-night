@@ -87,11 +87,11 @@ export default function HomeScreen({ onCreate, onJoin, busy }) {
             </Select>
           )}
           <fieldset className="flex flex-wrap gap-2">
-            <legend className="mb-1.5 text-sm font-medium text-slate-300">Avatar</legend>
+            <legend className="mb-1.5 text-sm font-medium text-bone-dim">Avatar</legend>
             {AVATARS.map((emoji) => (
               <button key={emoji} type="button" onClick={() => chooseAvatar(emoji)}
                 aria-label={`Avatar ${emoji}`} aria-pressed={avatar === emoji}
-                className={`rounded-lg border px-2 py-1 text-lg ${avatar === emoji ? "border-rose-400 bg-rose-950" : "border-slate-700"}`}>
+                className={`rounded-lg border px-2 py-1 text-lg ${avatar === emoji ? "border-mafia bg-mafia-bg" : "border-line-strong"}`}>
                 {emoji}
               </button>
             ))}

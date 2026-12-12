@@ -7,29 +7,29 @@ const ROLE_INFO = {
   mafia: {
     label: "Mafia",
     art: "🕶️",
-    tone: "text-rose-300",
-    ring: "ring-rose-500/40",
+    tone: "text-mafia",
+    ring: "ring-mafia/40",
     description: "You are on the Mafia team. At night, choose a target with your partner and press Kill.",
   },
   doctor: {
     label: "Doctor",
     art: "🩺",
-    tone: "text-emerald-300",
-    ring: "ring-emerald-500/40",
+    tone: "text-town",
+    ring: "ring-town/40",
     description: "You are on the Town team. Each night, you may save one living player (including yourself).",
   },
   civilian: {
     label: "Civilian",
     art: "🏠",
-    tone: "text-sky-300",
-    ring: "ring-sky-500/40",
+    tone: "text-brass-bright",
+    ring: "ring-brass/40",
     description: "You are on the Town team. No night action. Use discussion and voting to find the Mafia.",
   },
   grandma: {
     label: "Grandma",
     art: "🧶",
-    tone: "text-amber-300",
-    ring: "ring-amber-500/40",
+    tone: "text-warn",
+    ring: "ring-warn/40",
     description: "You are on the Town team. No night action. Any Mafia who targets you is removed from the game.",
   },
 };
@@ -40,7 +40,7 @@ export default function RoleRevealScreen({ view, api }) {
   const holdRef = useRef(null);
   const confirmed = confirmedLocal || !!view?.me?.roleConfirmed;
   const roleId = view?.me?.roleId;
-  const info = ROLE_INFO[roleId] || { label: roleId || "Unknown", art: "🎭", tone: "text-slate-200", ring: "ring-slate-500/40", description: "" };
+  const info = ROLE_INFO[roleId] || { label: roleId || "Unknown", art: "🎭", tone: "text-bone", ring: "ring-line-strong/40", description: "" };
 
   useEffect(() => {
     function onBlur() {
@@ -85,9 +85,9 @@ export default function RoleRevealScreen({ view, api }) {
         <Card className="p-6 sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.2em] text-indigo-300">Role reveal</p>
-              <h2 className="mt-2 text-3xl font-black text-white">Your secret role</h2>
-              <p className="mt-2 text-sm text-slate-400">
+              <p className="kicker text-brass-bright">Role reveal</p>
+              <h2 className="mt-2 text-3xl font-bold text-bone">Your secret role</h2>
+              <p className="mt-2 text-sm text-bone-muted">
                 Hold to reveal. Release to hide. Keep your screen private.
               </p>
             </div>
@@ -107,9 +107,9 @@ export default function RoleRevealScreen({ view, api }) {
               onKeyDown={onKeyDown}
               onKeyUp={onKeyUp}
               onContextMenu={(e) => e.preventDefault()}
-              className={`role-card relative flex min-h-[240px] w-full max-w-md select-none touch-none items-center justify-center rounded-3xl border px-6 py-10 text-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-400 ${
+              className={`role-card relative flex min-h-[240px] w-full max-w-md select-none touch-none items-center justify-center rounded-3xl border px-6 py-10 text-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass ${
                 revealed
-                  ? `border-slate-600 bg-slate-900 ring-4 ${info.ring}`
+                  ? `border-line-strong bg-ink-900 ring-4 ${info.ring}`
                   : "role-card-back"
               }`}
               style={{ WebkitUserSelect: "none", userSelect: "none" }}
@@ -117,22 +117,22 @@ export default function RoleRevealScreen({ view, api }) {
               {revealed ? (
                 <div className="role-card-text">
                   <div className="text-6xl sm:text-7xl" aria-hidden="true">{info.art}</div>
-                  <div className="text-xs font-semibold uppercase tracking-[0.25em] text-slate-400">You are</div>
-                  <div className={`mt-4 text-5xl font-black sm:text-6xl ${info.tone}`}>{info.label}</div>
-                  <p className="mx-auto mt-5 max-w-sm text-sm leading-6 text-slate-300">{info.description}</p>
+                  <div className="text-xs font-semibold uppercase tracking-[0.25em] text-bone-muted">You are</div>
+                  <div className={`mt-4 text-5xl font-bold sm:text-6xl ${info.tone}`}>{info.label}</div>
+                  <p className="mx-auto mt-5 max-w-sm text-sm leading-6 text-bone-dim">{info.description}</p>
                 </div>
               ) : (
                 <div>
                   <div className="role-card-suit" aria-hidden="true">♠</div>
-                  <div className="mt-5 text-xl font-bold text-slate-100">Hold to reveal</div>
-                  <p className="mt-2 text-sm text-slate-400">Mouse, touch, or hold Space / Enter</p>
+                  <div className="mt-5 text-xl font-bold text-bone">Hold to reveal</div>
+                  <p className="mt-2 text-sm text-bone-muted">Mouse, touch, or hold Space / Enter</p>
                 </div>
               )}
             </button>
           </div>
 
           <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
-            <div className="text-sm text-slate-400">
+            <div className="text-sm text-bone-muted">
               {confirmed ? "Role confirmed. Waiting for others..." : "Confirm once you've seen your role."}
             </div>
             <Button onClick={confirmRole} disabled={confirmed} className="w-full sm:w-auto">

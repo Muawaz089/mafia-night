@@ -6,6 +6,7 @@ import { PHASES, CLIENT_EVENTS, SERVER_EVENTS } from "../../shared/events.js";
 import { initAudio, isPublicNarrationCue, playNarrationCue, setNarrationEnabled, stopNarration, syncNarration } from "./audio/narrator.js";
 import { Banner, Button, Card } from "./components/ui.jsx";
 import DeathScreen from "./components/DeathScreen.jsx";
+import Snowfall from "./components/Snowfall.jsx";
 import { HostControls } from "./components/HostControls.jsx";
 import { NarratorWait } from "./components/Timer.jsx";
 import { RulesDialog, WinConditionsBar } from "./components/GameRules.jsx";
@@ -384,7 +385,8 @@ export default function App() {
   }
 
   return (
-    <div className="game-shell min-h-screen text-slate-100" data-screen={screen.toLowerCase()}>
+    <div className="game-shell min-h-screen text-bone" data-screen={screen.toLowerCase()}>
+      <Snowfall />
       <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-4 sm:px-6 lg:px-8">
         <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -393,7 +395,7 @@ export default function App() {
             </div>
             <div>
               <div className="game-wordmark">Mafia Night</div>
-              <div className="text-xs text-slate-400">
+              <div className="text-xs text-bone-muted">
                 {connected ? "Connected" : "Reconnecting..."}
                 {session?.code ? ` · Room ${session.code}` : ""}
               </div>
@@ -401,24 +403,24 @@ export default function App() {
           </div>
           <div className="flex items-center gap-2">
             {view?.me?.name && (
-              <span className="text-xs text-slate-400">
-                Playing as <span className="font-semibold text-slate-200">{view.me.name}</span>
+              <span className="text-xs text-bone-muted">
+                Playing as <span className="font-semibold text-bone">{view.me.name}</span>
               </span>
             )}
             {view?.me && !isViewHost(view, view.me.id) && (
-              <Button variant="ghost" className="min-h-[40px] px-3 py-2 text-sm" onClick={togglePublicVoice}
+              <Button variant="ghost" size="sm" onClick={togglePublicVoice}
                 aria-pressed={publicVoice} title="Play public announcements on this device">
                 {publicVoice ? "Public voice on" : "Enable public voice"}
               </Button>
             )}
-            <Button variant="ghost" className="min-h-[40px] px-3 py-2 text-sm" onClick={() => setTutorialOpen(true)}>
+            <Button variant="ghost" size="sm" onClick={() => setTutorialOpen(true)}>
               How to play
             </Button>
-            <Button variant="secondary" className="min-h-[40px] px-3 py-2 text-sm" onClick={() => setRulesOpen(true)}>
+            <Button variant="secondary" size="sm" onClick={() => setRulesOpen(true)}>
               Rules
             </Button>
             {session && (
-              <Button variant="ghost" className="min-h-[40px] px-3 py-2 text-sm" onClick={handleLeave}>
+              <Button variant="ghost" size="sm" onClick={handleLeave}>
                 Leave
               </Button>
             )}
@@ -455,14 +457,14 @@ export default function App() {
           {screen === "LOADING" && (
             <div className="flex flex-1 items-center justify-center">
               <Card className="w-full max-w-md p-8 text-center">
-                <div className="text-lg font-semibold text-slate-100">Rejoining room...</div>
-                <p className="mt-2 text-sm text-slate-400">Restoring your game session.</p>
+                <div className="text-lg font-semibold text-bone">Rejoining room...</div>
+                <p className="mt-2 text-sm text-bone-muted">Restoring your game session.</p>
               </Card>
             </div>
           )}
         </main>
 
-        <footer className="mt-6 pb-2 text-center text-xs text-slate-500">
+        <footer className="mt-6 pb-2 text-center text-xs text-bone-muted">
           Keep this tab open. If you refresh, you will rejoin automatically.
         </footer>
       </div>

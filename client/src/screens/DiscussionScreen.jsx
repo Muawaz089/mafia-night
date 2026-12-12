@@ -37,16 +37,16 @@ export default function DiscussionScreen({ view, api }) {
       <Card className="p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-sky-300">Day · Discussion</p>
-            <h2 className="mt-2 text-3xl font-black text-white">Discuss</h2>
-            <p className="mt-2 text-sm text-slate-400">Talk face to face. Share suspicions, defend yourself, and get ready to vote.</p>
+            <p className="kicker text-brass-bright">Day · Discussion</p>
+            <h2 className="mt-2 text-3xl font-bold text-bone">Discuss</h2>
+            <p className="mt-2 text-sm text-bone-muted">Talk face to face. Share suspicions, defend yourself, and get ready to vote.</p>
           </div>
           <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>
 
-        <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/40 p-5">
-          <div className="text-sm font-semibold text-slate-200">Discussion tips</div>
-          <ul className="mt-3 space-y-2 text-sm text-slate-400">
+        <div className="mt-6 rounded-2xl border border-line bg-ink-950/40 p-5">
+          <div className="text-sm font-semibold text-bone">Discussion tips</div>
+          <ul className="mt-3 space-y-2 text-sm text-bone-muted">
             <li>Who was quiet or suspicious last night?</li>
             <li>What does the dawn announcement tell you?</li>
             <li>Voting is secret. Abstaining is allowed.</li>
@@ -54,8 +54,8 @@ export default function DiscussionScreen({ view, api }) {
         </div>
 
         {isCreator && (
-          <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/40 p-4">
-            <div className="text-sm font-semibold text-slate-200">Host controls</div>
+          <div className="mt-6 rounded-2xl border border-line bg-ink-950/40 p-4">
+            <div className="text-sm font-semibold text-bone">Host controls</div>
             <div className="mt-3 flex flex-col gap-3 sm:flex-row">
               <Button variant="secondary" onClick={doPause} disabled={busy !== ""} className="w-full sm:w-auto">
                 {busy === "pause" ? "..." : view?.paused ? "Resume" : "Pause"}
@@ -67,7 +67,7 @@ export default function DiscussionScreen({ view, api }) {
                 {busy === "skip" ? "Skipping..." : "Skip to vote"}
               </Button>
             </div>
-            {msg && <p className="mt-3 text-sm text-rose-300">{msg}</p>}
+            {msg && <p className="mt-3 text-sm text-mafia">{msg}</p>}
           </div>
         )}
         {!isCreator && <Banner tone="info" className="mt-6">The room creator can skip to voting when everyone is ready.</Banner>}
@@ -78,26 +78,26 @@ export default function DiscussionScreen({ view, api }) {
 
         <Card className="p-6 sm:p-8">
           <div className="flex items-center justify-between gap-3">
-            <h3 className="text-lg font-bold text-white">Living players</h3>
+            <h3 className="text-lg font-bold text-bone">Living players</h3>
             <Badge tone="green">{living.length} alive</Badge>
           </div>
           <ul className="mt-4 space-y-2">
             {living.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">
+              <li key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-ink-950/40 px-4 py-3">
                 <span className="flex min-w-0 items-center gap-2">
                   <Avatar player={p} size="sm" />
-                  <span className="truncate font-medium text-slate-100">{p.name}{p.id === view?.me?.id ? <span className="text-slate-400"> (you)</span> : ""}</span>
+                  <span className="truncate font-medium text-bone">{p.name}{p.id === view?.me?.id ? <span className="text-bone-muted"> (you)</span> : ""}</span>
                 </span>
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" aria-label="Alive" />
+                <span className="h-2.5 w-2.5 rounded-full bg-town" aria-label="Alive" />
               </li>
             ))}
           </ul>
           {eliminated.length > 0 && (
             <>
-              <div className="mt-6 text-sm font-semibold text-slate-300">Eliminated</div>
+              <div className="mt-6 text-sm font-semibold text-bone-dim">Eliminated</div>
               <ul className="mt-2 space-y-2">
                 {eliminated.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-slate-950/20 px-4 py-2.5 text-slate-400">
+                  <li key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-line/80 bg-ink-950/20 px-4 py-2.5 text-bone-muted">
                     <span className="flex min-w-0 items-center gap-2">
                       <Avatar player={p} size="sm" className="opacity-70 grayscale" />
                       <span className="truncate">{p.name}</span>

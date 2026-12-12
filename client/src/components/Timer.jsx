@@ -27,7 +27,7 @@ export function Timer({ phaseEndsAt, paused = false, className = "" }) {
   const t = useCountdown(phaseEndsAt);
   if (paused) {
     return (
-      <div className={`inline-flex items-center gap-2 rounded-full border border-amber-700 bg-amber-950/70 px-3 py-1.5 text-sm font-semibold text-amber-200 ${className}`}>
+      <div className={`inline-flex items-center gap-2 rounded-full border border-warn bg-warn-bg/70 px-3 py-1.5 text-sm font-semibold text-warn ${className}`}>
         <span aria-hidden="true">⏸</span>
         <span>Paused</span>
       </div>
@@ -36,7 +36,7 @@ export function Timer({ phaseEndsAt, paused = false, className = "" }) {
   if (!t) return null;
   const urgent = t.remainingSec <= 10;
   return (
-    <div className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold tabular-nums ${urgent ? "border-amber-700 bg-amber-950/60 text-amber-200" : "border-slate-700 bg-slate-900/80 text-slate-200"} ${className}`}>
+    <div className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold tabular-nums ${urgent ? "border-warn bg-warn-bg/60 text-warn" : "border-line-strong bg-ink-900/80 text-bone"} ${className}`}>
       <span aria-hidden="true">⏱</span>
       <span aria-label={`Time remaining ${t.label}`}>{t.label}</span>
     </div>
@@ -50,7 +50,7 @@ export function NarratorWait({ view, className = "" }) {
   return (
     <div
       role="status"
-      className={`inline-flex flex-wrap items-center gap-2 rounded-full border border-indigo-700 bg-indigo-950/70 px-3 py-1.5 text-sm font-semibold text-indigo-200 ${className}`}
+      className={`inline-flex flex-wrap items-center gap-2 rounded-full border border-brass bg-brass-bg/70 px-3 py-1.5 text-sm font-semibold text-brass-bright ${className}`}
     >
       <span aria-hidden="true">🎙</span>
       <span>Narrator speaking — actions unlock in {t.remainingSec}s</span>
