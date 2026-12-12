@@ -891,3 +891,195 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .role-card-text { animation: none; }
 }
+
+.death-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  isolation: isolate;
+  contain: layout paint;
+  background: radial-gradient(ellipse 60% 48% at 50% 48%, #1a0408 0%, #080305 54%, #020202 100%);
+  opacity: 0;
+  animation: death-in 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.death-screen-leaving {
+  animation: death-out 900ms cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+
+.death-screen::before {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  content: "";
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.024) 0 1px,
+    transparent 1px 3px
+  );
+}
+
+.death-screen::after {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  content: "";
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 48%, transparent 24%, rgba(0, 0, 0, 0.66) 100%);
+  animation: death-flicker 2.8s ease-in-out both;
+  will-change: opacity;
+}
+
+.death-splatter {
+  position: absolute;
+  inset: -8%;
+  z-index: 1;
+  background:
+    radial-gradient(ellipse 31% 20% at 50% 49%, rgba(122, 7, 12, 0.95) 0%, rgba(109, 6, 10, 0.5) 46%, transparent 74%),
+    radial-gradient(circle at 22% 28%, rgba(179, 13, 20, 0.88) 0 0.8%, transparent 1.4%),
+    radial-gradient(circle at 31% 62%, rgba(161, 10, 16, 0.82) 0 1.25%, transparent 1.9%),
+    radial-gradient(circle at 38% 21%, rgba(199, 17, 24, 0.76) 0 0.5%, transparent 1.1%),
+    radial-gradient(circle at 43% 73%, rgba(148, 9, 14, 0.88) 0 1%, transparent 1.7%),
+    radial-gradient(circle at 56% 19%, rgba(188, 14, 21, 0.8) 0 0.7%, transparent 1.3%),
+    radial-gradient(circle at 63% 34%, rgba(155, 10, 16, 0.92) 0 1.45%, transparent 2.1%),
+    radial-gradient(circle at 69% 68%, rgba(205, 17, 24, 0.74) 0 0.9%, transparent 1.6%),
+    radial-gradient(circle at 76% 25%, rgba(165, 11, 18, 0.86) 0 1.1%, transparent 1.8%),
+    radial-gradient(circle at 79% 57%, rgba(188, 14, 21, 0.8) 0 0.6%, transparent 1.2%),
+    radial-gradient(circle at 14% 45%, rgba(150, 9, 15, 0.72) 0 1.55%, transparent 2.3%),
+    radial-gradient(circle at 87% 42%, rgba(173, 12, 18, 0.8) 0 1.35%, transparent 2.1%),
+    radial-gradient(ellipse 8% 2.4% at 28% 16%, rgba(176, 12, 18, 0.72), transparent 78%),
+    radial-gradient(ellipse 7% 2.2% at 73% 79%, rgba(190, 14, 21, 0.7), transparent 76%),
+    radial-gradient(ellipse 5% 1.6% at 17% 70%, rgba(158, 10, 16, 0.72), transparent 74%),
+    radial-gradient(ellipse 11% 2.8% at 61% 87%, rgba(146, 9, 14, 0.64), transparent 80%),
+    radial-gradient(ellipse 6% 1.8% at 84% 15%, rgba(181, 13, 20, 0.66), transparent 76%),
+    radial-gradient(ellipse 3.2% 1.3% at 42% 38%, rgba(218, 22, 30, 0.78), transparent 74%),
+    radial-gradient(ellipse 3.8% 1.5% at 66% 47%, rgba(207, 20, 27, 0.74), transparent 75%),
+    radial-gradient(ellipse 2.8% 1.1% at 52% 64%, rgba(225, 24, 32, 0.78), transparent 72%),
+    radial-gradient(ellipse 5% 1.8% at 36% 52%, rgba(198, 16, 23, 0.68), transparent 74%),
+    radial-gradient(ellipse 3% 1.2% at 59% 27%, rgba(212, 21, 29, 0.72), transparent 73%),
+    radial-gradient(circle at 20% 26%, rgba(190, 14, 21, 0.7) 0 0.35%, transparent 0.8%),
+    radial-gradient(circle at 24% 30%, rgba(170, 11, 17, 0.65) 0 0.25%, transparent 0.7%),
+    radial-gradient(circle at 60% 31%, rgba(220, 23, 31, 0.65) 0 0.3%, transparent 0.8%),
+    radial-gradient(circle at 65% 37%, rgba(180, 12, 18, 0.7) 0 0.4%, transparent 0.9%),
+    radial-gradient(circle at 66% 31%, rgba(200, 16, 23, 0.6) 0 0.2%, transparent 0.6%),
+    radial-gradient(circle at 41% 71%, rgba(190, 14, 21, 0.7) 0 0.35%, transparent 0.9%),
+    radial-gradient(circle at 45% 77%, rgba(160, 10, 16, 0.6) 0 0.25%, transparent 0.7%),
+    radial-gradient(circle at 74% 67%, rgba(210, 19, 26, 0.65) 0 0.5%, transparent 1%),
+    radial-gradient(circle at 71% 72%, rgba(165, 11, 18, 0.6) 0 0.25%, transparent 0.7%),
+    radial-gradient(circle at 80% 54%, rgba(200, 16, 23, 0.6) 0 0.3%, transparent 0.8%),
+    radial-gradient(circle at 12% 42%, rgba(175, 12, 18, 0.6) 0 0.4%, transparent 1%),
+    radial-gradient(circle at 90% 40%, rgba(190, 14, 21, 0.55) 0 0.35%, transparent 0.9%),
+    radial-gradient(ellipse 48% 32% at 50% 50%, rgba(76, 4, 8, 0.58), transparent 80%);
+  opacity: 0;
+  transform: scale(0.86);
+  transform-origin: 50% 50%;
+  backface-visibility: hidden;
+  animation: death-splatter-in 1100ms cubic-bezier(0.16, 1, 0.3, 1) 100ms both;
+  will-change: opacity, transform;
+}
+
+.death-title {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  max-width: 96vw;
+  color: #cf191f;
+  font-family: Oswald, "Arial Narrow", "Helvetica Neue", sans-serif;
+  font-size: clamp(1.95rem, 8.8vw, 7.5rem);
+  font-weight: 500;
+  line-height: 0.95;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+  text-shadow:
+    0 0 0.03em #ff3038,
+    0 0 0.09em rgba(196, 12, 18, 0.6),
+    0 0.05em 0.32em rgba(0, 0, 0, 0.9);
+}
+
+.death-letter {
+  display: inline-block;
+  opacity: 0;
+  transform-origin: 50% 60%;
+  animation: death-letter-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(200ms + var(--letter) * 36ms);
+  will-change: opacity, transform;
+}
+
+.death-letter-gap {
+  width: 0.42em;
+  animation: none;
+  opacity: 1;
+}
+
+.death-caption {
+  position: relative;
+  z-index: 3;
+  margin: clamp(1.1rem, 3vw, 2rem) 0 0;
+  color: rgba(231, 199, 193, 0.82);
+  font-family: var(--font-sans);
+  font-size: clamp(0.58rem, 1.6vw, 0.82rem);
+  font-weight: 650;
+  letter-spacing: 0.4em;
+  text-align: center;
+  text-transform: uppercase;
+  opacity: 0;
+  animation: death-caption-in 600ms cubic-bezier(0.22, 1, 0.36, 1) 850ms forwards;
+}
+
+@keyframes death-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes death-out {
+  to { opacity: 0; }
+}
+
+@keyframes death-flicker {
+  0% { opacity: 0.7; }
+  22% { opacity: 1; }
+  48% { opacity: 0.86; }
+  74% { opacity: 1; }
+  100% { opacity: 0.94; }
+}
+
+@keyframes death-splatter-in {
+  0% { opacity: 0; transform: scale(0.86); }
+  55% { opacity: 1; }
+  100% { opacity: 0.94; transform: scale(1); }
+}
+
+@keyframes death-letter-in {
+  from { opacity: 0; transform: translateY(0.16em) scale(1.08); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes death-caption-in {
+  from { opacity: 0; transform: translateY(0.35rem); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .death-screen,
+  .death-title,
+  .death-splatter,
+  .death-caption,
+  .death-screen::after {
+    animation: none;
+    will-change: auto;
+  }
+  .death-screen { opacity: 1; }
+  .death-splatter { opacity: 0.94; transform: none; }
+  .death-letter { animation: none; opacity: 1; }
+  .death-caption { opacity: 1; }
+  .death-screen-leaving { animation: death-out 300ms ease-in both; }
+}
+

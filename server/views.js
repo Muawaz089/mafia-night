@@ -26,6 +26,7 @@ export function projectView(
   const self = game.players.find((p) => p.id === playerId) || null;
   const revealOnElimination = game.settings?.revealOnElimination !== false;
   const isCreator = !!playerId && game.creatorId === playerId;
+  const isHost = !!playerId && (isCreator || ownerId === playerId);
   const view = {
     selfPlayerId: playerId,
     code: game.code,
@@ -54,6 +55,7 @@ export function projectView(
       : null,
     creatorId: game.creatorId || null,
     ownerId: ownerId || game.creatorId || null,
+    isHost,
     display: !!display,
     allReady: !!readyIds && game.players.every((p) => p.isBot || readyIds.has(p.id)),
     log: visibleLog(game, self),

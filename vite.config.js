@@ -14,6 +14,7 @@ export default defineConfig({
     port: 5173,
     host: "0.0.0.0",
     strictPort: true,
+    allowedHosts: [".trycloudflare.com"],
     proxy: {
       "/socket.io": {
         target: backend,

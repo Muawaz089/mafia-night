@@ -33,12 +33,14 @@ npm run dev
 
 - Open `http://localhost:5173` on your laptop.
 - The invite QR/link automatically uses the laptop's LAN address, so phones can scan it directly.
+- `npm run dev` also starts a free Cloudflare Quick Tunnel. The lobby then shows a public HTTPS link that works on **any** network — same Wi-Fi, eduroam/campus Wi-Fi (which blocks device-to-device traffic), or mobile data. The first run downloads the tunnel helper (~55 MB) into `tools/`.
+- Prefer LAN-only play with no public link? Use `npm run dev:local` instead.
 - Production server-only mode (serves the built React app from `client/dist`):
   ```bash
   npm run build
   npm start
   ```
-  Open `http://localhost:3000`.
+  Open `http://localhost:3000`. Use `npm run start:share` to add the public join link in production mode too.
 
 ### Practice Bots
 The creator can add server-driven bots in the Lobby in **every mode**. Bots follow the same rules and make random legal moves, so a small group (or one person) can fill the remaining seats. Bots never receive hidden information.
@@ -62,7 +64,8 @@ The creator can add server-driven bots in the Lobby in **every mode**. Bots foll
    ```
 3. Open `http://localhost:3000` (or the LAN URL) on the host laptop/phone and **Create room**.
 4. In the Lobby, a **QR code** and invite link are displayed automatically (using your laptop's LAN IP when accessed from `localhost`). Players scan the QR code with their phone cameras or enter the 4-letter room code.
-5. If the QR/link shows the wrong address (VPN, Docker, or a second network adapter), set it explicitly before starting the server:
+5. If phones cannot open the LAN link (common on **eduroam / campus Wi-Fi**, which isolates devices from each other), use the public join link instead. `npm run dev` shows one automatically; in production run `npm run start:share` after `npm run build`. The public link works from any network, including mobile data.
+6. If the QR/link shows the wrong LAN address (VPN, Docker, or a second network adapter), set it explicitly before starting the server:
    ```bash
    LAN_HOST=192.168.1.42 npm start
    ```
@@ -80,8 +83,8 @@ The lobby also has a **public display** link for a TV or projector.
 - The host can choose the Mafia count in the lobby (Auto scales with player count; manual values are clamped to a legal range). The game continues after Mafia parity until one side is completely eliminated.
 
 ### Troubleshooting Local Network Play
-- **Windows / macOS Firewall**: Allow incoming TCP connections on port `3000` (or Node.js) when prompted, or set the Wi-Fi network profile to Private.
-- **Campus / Public Wi-Fi blocks device-to-device traffic (AP/Client Isolation)**: If phones cannot reach `http://<laptop-ip>:3000`, turn on a **mobile hotspot** on one phone, connect the laptop and players' phones to that hotspot, and restart `npm start`.
+- **Eduroam, campus, hotel, or guest Wi-Fi**: These networks usually enable **AP/client isolation**, so phones cannot reach the laptop even when the firewall is open. Use the built-in public share link (`npm run dev`, or `npm run build && npm run start:share`) — it works from any network. A **mobile hotspot** is the other reliable option: connect the laptop and players' phones to that hotspot and restart `npm start`.
+- **Windows / macOS Firewall**: Allow incoming TCP connections on port `3000`/`5173` (or Node.js) when prompted, or set the Wi-Fi network profile to Private. The public share link bypasses inbound firewall rules entirely.
 - **Wrong invite address**: If the lobby shows a `172.x`, `10.x`, or VPN address that phones cannot open, restart with `LAN_HOST=<your real LAN IP>`. You can also open the lobby through the LAN URL instead of `localhost`; then the invite link reuses that exact origin.
 - **Dev mode uses port 5173**: With `npm run dev`, share `http://<laptop-ip>:5173/?code=...` (Vite), not port 3000. The QR code handles this automatically.
 - **"Client build is missing"**: Run `npm run build` before `npm start`, or use `npm run dev`.

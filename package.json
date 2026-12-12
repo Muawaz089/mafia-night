@@ -9,12 +9,14 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "sim": "node tests/sim/simulate.js --games=2000",
-    "dev": "concurrently -k \"cross-env DEV_MODE=1 DEV_CLIENT_PORT=5173 node server/index.js\" \"vite\"",
+    "dev": "concurrently -k \"cross-env DEV_MODE=1 DEV_CLIENT_PORT=5173 TUNNEL=1 node server/index.js\" \"vite\"",
+    "dev:local": "concurrently -k \"cross-env DEV_MODE=1 DEV_CLIENT_PORT=5173 node server/index.js\" \"vite\"",
     "dev:server": "cross-env DEV_MODE=1 node server/index.js",
     "dev:client": "vite",
     "build": "vite build",
     "preview": "vite preview",
     "start": "node server/index.js",
+    "start:share": "cross-env TUNNEL=1 node server/index.js",
     "start:dev": "cross-env DEV_MODE=1 node server/index.js"
   },
   "devDependencies": {

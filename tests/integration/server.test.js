@@ -362,6 +362,94 @@ describe("M2 server integration", () => {
     }
   }, 25_000);
 
+  it("keeps host controls working for the creator after they are eliminated in-game", async () => {
+    const prevDev = process.env.DEV_MODE;
+    process.env.DEV_MODE = "1";
+    const { url } = await start();
+    const clients = makeClients(url, 6);
+    await connectAll(clients);
+    try {
+      const createRes = await clients[0].createRoom({
+        edition: "simple",
+        settings: { mafiaSecs: 30, doctorSecs: 30, discussionSecs: 30, voteSecs: 5 },
+      });
+      for (let i = 1; i < clients.length; i++) await clients[i].joinRoom(createRes.code);
+
+      // Creator and P2 are mafia; the doctor dies night 1, so the creator can
+      // be voted out on day 1 while the game keeps going (mafia still alive).
+      expect((await clients[0].setSettings({ mafiaCount: 2 })).ok).toBe(true);
+      const plan = {
+        [clients[0].playerId]: "mafia",
+        [clients[1].playerId]: "mafia",
+        [clients[2].playerId]: "doctor",
+        [clients[3].playerId]: "civilian",
+        [clients[4].playerId]: "civilian",
+        [clients[5].playerId]: "civilian",
+      };
+      expect((await clients[0].emitAck("dev:setRoles", { assignments: plan })).ok).toBe(true);
+      expect((await clients[0].startGame()).ok).toBe(true);
+
+      await waitFor(() => clients[0].latestView?.phase === PHASES.DAWN, { timeoutMs: 15_000 });
+      await clients[0].skip();
+      await waitFor(() => clients[0].latestView?.phase === PHASES.DISCUSSION, { timeoutMs: 5_000 });
+      await clients[0].skip();
+      await waitFor(() => clients[0].latestView?.me?.alive === false, { timeoutMs: 10_000 });
+
+      // The creator is dead, but the game is still running and the panel data
+      // still marks them as host.
+      expect(clients[0].latestView.phase).not.toBe(PHASES.GAME_OVER);
+      expect(clients[0].latestView.creatorId).toBe(clients[0].playerId);
+      expect(clients[0].latestView.isHost).toBe(true);
+      expect(clients[4].latestView.isHost).toBe(false);
+
+      // Non-hosts are still rejected.
+      const denied = await clients[4].pause();
+      expect(denied.ok).toBe(false);
+      expect(denied.error.code).toBe("NOT_CREATOR");
+
+      // Host pause/resume keeps working for the eliminated creator.
+      const pauseRes = await clients[0].pause();
+      expect(pauseRes.ok).toBe(true);
+      expect(pauseRes.paused).toBe(true);
+      await waitFor(() => clients[1].latestView?.paused === true, { timeoutMs: 3_000 });
+      const resumeRes = await clients[0].pause();
+      expect(resumeRes.ok).toBe(true);
+      expect(resumeRes.paused).toBe(false);
+
+      // Skip through round 2's night until the next discussion starts.
+      const deadline = Date.now() + 15_000;
+      while (Date.now() < deadline) {
+        const current = clients[0].latestView;
+        if (current?.phase === PHASES.DISCUSSION && current?.round === 2) break;
+        if (
+          current?.phase === PHASES.VOTE_RESULT ||
+          current?.phase === PHASES.NIGHT_MAFIA ||
+          current?.phase === PHASES.DAWN
+        ) {
+          await clients[0].skip().catch(() => {});
+        }
+        await sleep(50);
+      }
+      expect(clients[0].latestView?.phase).toBe(PHASES.DISCUSSION);
+      const beforeEnd = clients[0].latestView.phaseEndsAt;
+      const extRes = await clients[0].emitAck(CLIENT_EVENTS.HOST_EXTEND, { seconds: 30 });
+      expect(extRes.ok).toBe(true);
+      expect(extRes.phaseEndsAt).toBeGreaterThan(beforeEnd + 25_000);
+
+      // Restart as the dead creator returns the room to the lobby.
+      const restartRes = await clients[0].emitAck(CLIENT_EVENTS.HOST_RESTART, {});
+      expect(restartRes.ok).toBe(true);
+      await waitFor(
+        () => clients.every((c) => c.latestView?.phase === PHASES.LOBBY),
+        { timeoutMs: 3_000 }
+      );
+    } finally {
+      await closeAll(clients);
+      if (prevDev === undefined) delete process.env.DEV_MODE;
+      else process.env.DEV_MODE = prevDev;
+    }
+  }, 30_000);
+
   it("adds bots with metadata and lets them play their roles", async () => {
     const prevDev = process.env.DEV_MODE;
     process.env.DEV_MODE = "1"; // 3-player rooms for a fast bot test

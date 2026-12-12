@@ -7,6 +7,7 @@ import { CLIENT_EVENTS, EVENT_TYPES, PHASES } from "../../../shared/events.js";
 import { OutcomeScene } from "../components/OutcomeScene.jsx";
 import { NightOutcomes } from "../components/PublicResults.jsx";
 import { VoteTally } from "../components/VoteTally.jsx";
+import { isViewHost } from "../lib/host.js";
 
 function recapText(view) {
   const winner = view?.winner === "TOWN" ? "Town wins" : "Mafia wins";
@@ -81,7 +82,7 @@ export default function GameOverScreen({ view, api }) {
   const [msg, setMsg] = useState("");
   const winner = view?.winner;
   const townWon = winner === "TOWN";
-  const isCreator = view?.creatorId && view?.creatorId === view?.me?.id;
+  const isCreator = isViewHost(view, view?.me?.id);
   const players = [...(view?.players || [])].sort((a, b) => {
     if (a.alive !== b.alive) return a.alive ? -1 : 1;
     return a.name.localeCompare(b.name);

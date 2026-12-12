@@ -61,6 +61,27 @@ describe("narration audio", () => {
     await expect(playing).resolves.toBe("clip");
   });
 
+  it("stops the current cue when the death announcement starts", async () => {
+    const { players, sources } = mockAudio();
+    const playing = narrator.playNarrationCue("dawn");
+    const death = narrator.playDeathCue();
+
+    await expect(playing).resolves.toBe("stopped");
+    expect(sources).toEqual(["/audio/dawn.mp3", "/audio/you_have_been_killed.mp3"]);
+    players[0].onended();
+    await expect(death).resolves.toBe("clip");
+  });
+
+  it("plays the death announcement even when narration is muted", async () => {
+    const { players, sources } = mockAudio();
+    narrator.setNarrationSettings({ enabled: false });
+
+    const death = narrator.playDeathCue();
+    expect(sources).toEqual(["/audio/you_have_been_killed.mp3"]);
+    players[0].onended();
+    await expect(death).resolves.toBe("clip");
+  });
+
   it("plays game cues on the media element primed by the host's tap", async () => {
     vi.stubGlobal("window", {});
     const { players, sources } = mockAudio();

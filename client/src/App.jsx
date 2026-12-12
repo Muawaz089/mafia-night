@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createSocket, emitAck } from "./socket.js";
 import { loadSession, saveSession, clearSession } from "./lib/session.js";
+import { isViewHost } from "./lib/host.js";
 import { PHASES, CLIENT_EVENTS, SERVER_EVENTS } from "../../shared/events.js";
 import { initAudio, isPublicNarrationCue, playNarrationCue, setNarrationEnabled, stopNarration, syncNarration } from "./audio/narrator.js";
 import { Banner, Button, Card } from "./components/ui.jsx";
+import DeathScreen from "./components/DeathScreen.jsx";
 import { HostControls } from "./components/HostControls.jsx";
 import { NarratorWait } from "./components/Timer.jsx";
 import { RulesDialog, WinConditionsBar } from "./components/GameRules.jsx";
@@ -53,6 +55,9 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [rulesOpen, setRulesOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(() => !hasSeenTutorial());
+  const [deathOpen, setDeathOpen] = useState(false);
+  const lastAliveRef = useRef(null);
+  const deathOpenRef = useRef(false);
 
   const wakeLockActive =
     !!displayCode ||
@@ -63,11 +68,37 @@ export default function App() {
   const [voiceStatus, setVoiceStatus] = useState("");
 
   const updateView = useCallback((next) => {
-    syncNarration(viewRef.current, next);
+    const previous = viewRef.current;
+    const wasAlive = previous?.me ? !!previous.me.alive : null;
+    const isAlive = next?.me ? !!next.me.alive : null;
+    if (wasAlive === true && isAlive === false) deathOpenRef.current = true;
+    // While the death screen is up it owns the audio until it finishes.
+    if (!deathOpenRef.current) syncNarration(previous, next);
     // Narrator events arrive immediately after state updates, before React renders.
     viewRef.current = next;
     setView(next);
   }, []);
+  const dismissDeathScreen = useCallback(() => {
+    deathOpenRef.current = false;
+    stopNarration();
+    setDeathOpen(false);
+  }, []);
+
+  useEffect(() => {
+    const alive = view?.me ? !!view.me.alive : null;
+    if (lastAliveRef.current === true && alive === false) {
+      deathOpenRef.current = true;
+      setDeathOpen(true);
+    } else if (alive === null || view?.phase === PHASES.LOBBY) {
+      if (deathOpenRef.current) {
+        deathOpenRef.current = false;
+        stopNarration();
+      }
+      setDeathOpen(false);
+    }
+    lastAliveRef.current = alive;
+  }, [view]);
+
   const socket = useMemo(() => createSocket(), []);
 
   useEffect(() => {
@@ -197,11 +228,23 @@ export default function App() {
       const sess = loadSession();
       const current = viewRef.current;
       const isHost = current?.creatorId === sess?.playerId;
+      const cueMatches =
+        payload?.cue && current && sess?.code === current.code && !current.paused &&
+        current.phase === payload.phase && current.round === payload.round;
+      if (deathOpenRef.current) {
+        // The dead player's device stays silent, but still releases the host
+        // narration gate so the rest of the table is not held up.
+        if (isHost && cueMatches && payload.gatesPhase) {
+          socket.emit(CLIENT_EVENTS.NARRATOR_DONE, {
+            cue: payload.cue,
+            phase: payload.phase,
+            round: payload.round,
+          });
+        }
+        return;
+      }
       const publicCue = publicVoiceRef.current && isPublicNarrationCue(payload?.cue);
-      if (
-        payload?.cue && current && sess?.code === current.code && (isHost || publicCue) &&
-        !current.paused && current.phase === payload.phase && current.round === payload.round
-      ) {
+      if (cueMatches && (isHost || publicCue)) {
         playNarrationCue(payload.cue, {
           text: payload.text,
           fallbackCue: payload.fallbackCue,
@@ -266,6 +309,7 @@ export default function App() {
   }
 
   async function handleJoin({ name, code, profile }) {
+    initAudio();
     setJoining(true);
     setError("");
     setNotice("");
@@ -361,7 +405,7 @@ export default function App() {
                 Playing as <span className="font-semibold text-slate-200">{view.me.name}</span>
               </span>
             )}
-            {view?.me && view.me.id !== view.creatorId && (
+            {view?.me && !isViewHost(view, view.me.id) && (
               <Button variant="ghost" className="min-h-[40px] px-3 py-2 text-sm" onClick={togglePublicVoice}
                 aria-pressed={publicVoice} title="Play public announcements on this device">
                 {publicVoice ? "Public voice on" : "Enable public voice"}
@@ -390,7 +434,7 @@ export default function App() {
 
         {error && <Banner tone="error" className="mb-4">{error}</Banner>}
         {notice && !error && <Banner tone="info" className="mb-4">{notice}</Banner>}
-        {voiceStatus && view?.me && view.me.id !== view.creatorId && <Banner tone="info" className="mb-4">{voiceStatus}</Banner>}
+        {voiceStatus && view?.me && !isViewHost(view, view.me.id) && <Banner tone="info" className="mb-4">{voiceStatus}</Banner>}
         {!connected && <Banner tone="warn" className="mb-4">Connection lost. Trying to reconnect...</Banner>}
         {view?.paused && <Banner tone="warn" className="mb-4">Game paused by host. Timers and actions are frozen.</Banner>}
         <HostControls view={view} api={api} />
@@ -425,6 +469,7 @@ export default function App() {
 
       <RulesDialog open={rulesOpen} onClose={() => setRulesOpen(false)} view={view} />
       <TutorialDialog open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
+      {deathOpen && <DeathScreen onDone={dismissDeathScreen} />}
     </div>
   );
 }

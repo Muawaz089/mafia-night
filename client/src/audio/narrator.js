@@ -25,6 +25,7 @@ export const NARRATION_TEXT = Object.freeze({
   vote_report_no_elimination: "Nobody was eliminated.",
   game_over_town: "All the mafia have been caught. Town wins.",
   game_over_mafia: "The mafia has eliminated the whole town. Mafia wins.",
+  you_have_been_killed: "You have been killed.",
 });
 
 const PUBLIC_CUES = new Set(["dawn", "vote_start", "night_report", "vote_report"]);
@@ -190,13 +191,14 @@ export function syncNarration(previous, next) {
 export function playNarrationCue(cue, options = {}) {
   const text = options.text ?? NARRATION_TEXT[cue] ?? "";
   if (!cue && !text) return Promise.resolve("unavailable");
-  if (!isNarrationEnabled()) return Promise.resolve("unavailable");
+  if (!options.force && !isNarrationEnabled()) return Promise.resolve("unavailable");
   return new Promise((resolve) => {
     queue.push({
       cue: cue || null,
       text,
       fallbackCue: options.fallbackCue || null,
       preferText: !!options.preferText,
+      force: !!options.force,
       resolve,
     });
     if (!playing) {
@@ -204,6 +206,16 @@ export function playNarrationCue(cue, options = {}) {
       drainQueue(token);
     }
   });
+}
+
+/**
+ * Silence every pending cue and announce the local player's death. The death
+ * screen owns the audio while it is visible, so this cue plays even when the
+ * room narration setting is muted.
+ */
+export function playDeathCue() {
+  stopNarration();
+  return playNarrationCue("you_have_been_killed", { force: true });
 }
 
 async function drainQueue(token) {
@@ -214,7 +226,7 @@ async function drainQueue(token) {
       if (token !== drainToken) break;
       const item = queue.shift();
       let result = "unavailable";
-      if (isNarrationEnabled()) {
+      if (item.force || isNarrationEnabled()) {
         let played = false;
 
         // Fixed phase cue: prefer the bundled recording.

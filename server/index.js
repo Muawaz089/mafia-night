@@ -9,12 +9,13 @@ import { RoomManager } from "./rooms.js";
 import { ACTIONS } from "./engine/game.js";
 import { getLanIps } from "./config/network.js";
 import { createTtsService, normalizeText } from "./tts.js";
+import { startTunnel, getPublicUrl, isShareTunnelEnabled } from "./tunnel.js";
 
 export function createAppServer({ logger = console, persist, storeFile } = {}) {
   const app = express();
   const tts = createTtsService({ logger });
-  app.get("/health", (_req, res) => {
-    res.json({ ok: true, lanIps: getLanIps(), tts: tts.enabled });
+  app.get("/health", async (_req, res) => {
+    res.json({ ok: true, lanIps: await getLanIps(), publicUrl: getPublicUrl(), tts: tts.enabled });
   });
 
   // Dynamic narration (night results, vote results) needs speech synthesis for
@@ -79,10 +80,14 @@ export function createAppServer({ logger = console, persist, storeFile } = {}) {
     socket.on(CLIENT_EVENTS.ROOM_JOIN, (payload, ack) => rooms.joinRoom(socket, payload, ack));
     socket.on(CLIENT_EVENTS.ROOM_REJOIN, (payload, ack) => rooms.rejoinRoom(socket, payload, ack));
     socket.on(CLIENT_EVENTS.ROOM_LEAVE, (payload, ack) => rooms.leaveRoom(socket, payload, ack));
-    socket.on(CLIENT_EVENTS.ROOM_SETTINGS, (payload, ack) => rooms.setSettings(socket, payload, ack));
+    socket.on(CLIENT_EVENTS.ROOM_SETTINGS, (payload, ack) =>
+      rooms.setSettings(socket, payload, ack)
+    );
     socket.on(CLIENT_EVENTS.ROOM_READY, (payload, ack) => rooms.setReady(socket, payload, ack));
     socket.on(CLIENT_EVENTS.ROOM_WATCH, (payload, ack) => rooms.watchRoom(socket, payload, ack));
-    socket.on(CLIENT_EVENTS.PLAYER_PROFILE, (payload, ack) => rooms.updateProfile(socket, payload, ack));
+    socket.on(CLIENT_EVENTS.PLAYER_PROFILE, (payload, ack) =>
+      rooms.updateProfile(socket, payload, ack)
+    );
     socket.on(CLIENT_EVENTS.GAME_START, (payload, ack) => rooms.startGame(socket, payload, ack));
 
     socket.on(CLIENT_EVENTS.NIGHT_SELECT, (payload, ack) =>
@@ -111,16 +116,22 @@ export function createAppServer({ logger = console, persist, storeFile } = {}) {
     socket.on(CLIENT_EVENTS.HOST_PAUSE, (payload, ack) => rooms.hostPause(socket, payload, ack));
     socket.on(CLIENT_EVENTS.HOST_SKIP, (payload, ack) => rooms.hostSkip(socket, payload, ack));
     socket.on(CLIENT_EVENTS.HOST_KICK, (payload, ack) => rooms.hostKick(socket, payload, ack));
-    socket.on(CLIENT_EVENTS.HOST_RESTART, (payload, ack) => rooms.hostRestart(socket, payload, ack));
+    socket.on(CLIENT_EVENTS.HOST_RESTART, (payload, ack) =>
+      rooms.hostRestart(socket, payload, ack)
+    );
     socket.on(CLIENT_EVENTS.HOST_EXTEND, (payload, ack) => rooms.hostExtend(socket, payload, ack));
 
     // The room creator's device reports each narration cue as finished so the
     // server can unlock night actions exactly when the voice stops.
-    socket.on(CLIENT_EVENTS.NARRATOR_DONE, (payload, ack) => rooms.narratorDone(socket, payload, ack));
+    socket.on(CLIENT_EVENTS.NARRATOR_DONE, (payload, ack) =>
+      rooms.narratorDone(socket, payload, ack)
+    );
 
     // Bots (available in every mode, lobby + creator only)
     socket.on(CLIENT_EVENTS.HOST_ADD_BOT, (payload, ack) => rooms.addBot(socket, payload, ack));
-    socket.on(CLIENT_EVENTS.HOST_REMOVE_BOT, (payload, ack) => rooms.removeBot(socket, payload, ack));
+    socket.on(CLIENT_EVENTS.HOST_REMOVE_BOT, (payload, ack) =>
+      rooms.removeBot(socket, payload, ack)
+    );
     socket.on(CLIENT_EVENTS.HOST_FILL_BOTS, (payload, ack) => rooms.fillBots(socket, payload, ack));
 
     // Dev tools (server enforces dev-mode)
@@ -140,20 +151,47 @@ export function createAppServer({ logger = console, persist, storeFile } = {}) {
 export async function startServer({ port = process.env.PORT || 3000, logger = console } = {}) {
   const { app, httpServer, io, rooms } = createAppServer({ logger });
   const isDev = process.env.DEV_MODE === "1" || process.env.DEV_MODE === "true";
+  const wantTunnel = isShareTunnelEnabled();
+  // In dev the browser talks to Vite, so the tunnel must point there (Vite
+  // proxies /socket.io to this server). In production it points at Express.
+  const portNumber = Number(port) || 3000;
+  const tunnelPort = Number(process.env.DEV_CLIENT_PORT) || portNumber;
+  // Open the port immediately. The tunnel can take a few seconds (or a
+  // one-time download), and waiting here makes Vite's proxy report
+  // ECONNREFUSED while the lobby is still loading.
   await new Promise((resolve) => httpServer.listen(port, resolve));
   const address = httpServer.address();
   const actualPort = typeof address === "object" && address ? address.port : port;
   logger.log?.(`Mafia Night server listening on port ${actualPort}`);
-  const lanIps = getLanIps();
-  const clientPort = process.env.DEV_CLIENT_PORT || actualPort;
-  if (lanIps.length > 0) {
-    logger.log?.(`Local network URLs: ${lanIps.map((ip) => `http://${ip}:${clientPort}`).join(", ")}`);
-  } else {
-    logger.warn?.("No LAN IPv4 address found. Players on other devices may need a hotspot or LAN_HOST override.");
+  if (wantTunnel) {
+    const url = await startTunnel({ targetPort: tunnelPort, logger });
+    // Rooms created while the tunnel was starting still show a LAN invite
+    // link. Push the new public URL to every connected client.
+    if (url) rooms.broadcastMeta();
   }
-  const clientIndex = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../client/dist/index.html");
+  const lanIps = await getLanIps();
+  const clientPort = process.env.DEV_CLIENT_PORT || actualPort;
+  const publicUrl = getPublicUrl();
+  if (publicUrl) {
+    logger.log?.(`Public join URL: ${publicUrl}`);
+  }
+  if (lanIps.length > 0) {
+    logger.log?.(
+      `Local network URLs: ${lanIps.map((ip) => `http://${ip}:${clientPort}`).join(", ")}`
+    );
+  } else if (!publicUrl) {
+    logger.warn?.(
+      "No LAN IPv4 address found. Players on other devices may need a hotspot, LAN_HOST override, or TUNNEL=1."
+    );
+  }
+  const clientIndex = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../client/dist/index.html"
+  );
   if (!process.env.DEV_CLIENT_PORT && !fs.existsSync(clientIndex)) {
-    logger.warn?.("client/dist is missing: run `npm run build` before `npm start`, or use `npm run dev`.");
+    logger.warn?.(
+      "client/dist is missing: run `npm run build` before `npm start`, or use `npm run dev`."
+    );
   }
   if (isDev) logger.log?.("DEV_MODE enabled: manual role tools and min players=3 are active.");
   return { app, httpServer, io, rooms, port: actualPort };

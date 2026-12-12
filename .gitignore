@@ -1,8 +1,10 @@
 node_modules/
+.vercel/
 client/dist/
 dist/
 .env
 .env.*
 *.log
 .data/
+tools/
 /AGENTS.md.txt

@@ -2,10 +2,11 @@ import React, { useState } from "react";
 import { Badge, Button } from "./ui.jsx";
 import { CLIENT_EVENTS, PHASES } from "../../../shared/events.js";
 import { initAudio, isAudioUnlocked, isNarrationEnabled, setNarrationEnabled } from "../audio/narrator.js";
+import { isViewHost } from "../lib/host.js";
 
 export function HostControls({ view, api }) {
   const phase = view?.phase;
-  if (!view?.creatorId || view.creatorId !== view.me?.id || !phase || phase === PHASES.LOBBY || phase === PHASES.GAME_OVER) {
+  if (!isViewHost(view, view?.me?.id) || !phase || phase === PHASES.LOBBY || phase === PHASES.GAME_OVER) {
     return null;
   }
   return <ActiveHostControls key={view.creatorId} view={view} api={api} />;
@@ -18,6 +19,7 @@ function ActiveHostControls({ view, api }) {
   const [msg, setMsg] = useState("");
 
   const phase = view.phase;
+  const isNarratorDevice = view.creatorId === view.me?.id;
   const voiceReady = narrationOn && isAudioUnlocked();
 
   async function run(key, event, payload = {}) {
@@ -81,14 +83,16 @@ function ActiveHostControls({ view, api }) {
             Skip phase
           </Button>
 
-          <Button
-            variant="ghost"
-            className="min-h-[40px] px-3 py-1.5 text-xs"
-            onClick={toggleNarration}
-            title="Toggle narration audio on this host device"
-          >
-            {voiceReady ? "Mute voice" : "Enable voice"}
-          </Button>
+          {isNarratorDevice && (
+            <Button
+              variant="ghost"
+              className="min-h-[40px] px-3 py-1.5 text-xs"
+              onClick={toggleNarration}
+              title="Toggle narration audio on this host device"
+            >
+              {voiceReady ? "Mute voice" : "Enable voice"}
+            </Button>
+          )}
 
           {!confirmRestart ? (
             <Button

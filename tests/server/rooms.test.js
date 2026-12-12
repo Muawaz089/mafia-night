@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PHASES } from "../../shared/events.js";
 import { RoomManager } from "../../server/rooms.js";
+import { projectView } from "../../server/views.js";
 
 function makeManager() {
   const manager = new RoomManager({
@@ -54,5 +55,43 @@ describe("phase timers", () => {
     expect(scheduled).toBe(1);
 
     manager.stop();
+  });
+});
+
+describe("host authorization", () => {
+  it("authorizes both the current host and the original room owner", () => {
+    const manager = makeManager();
+    const room = { creatorId: "current-host", ownerId: "original-owner" };
+
+    expect(manager.isHostPlayer(room, "current-host")).toBe(true);
+    expect(manager.isHostPlayer(room, "original-owner")).toBe(true);
+    expect(manager.isHostPlayer(room, "guest")).toBe(false);
+    expect(manager.isHostPlayer(room, null)).toBe(false);
+    expect(manager.isHostPlayer(room, undefined)).toBe(false);
+
+    manager.stop();
+  });
+
+  it("marks the owner as host in the player view", () => {
+    const game = {
+      code: "HOST",
+      edition: "simple",
+      phase: PHASES.LOBBY,
+      round: 0,
+      phaseEndsAt: null,
+      paused: false,
+      settings: {},
+      players: [
+        { id: "owner", name: "Owner", alive: true, connected: true, roleId: null },
+        { id: "host", name: "Host", alive: true, connected: true, roleId: null },
+      ],
+      log: [],
+      creatorId: "host",
+    };
+
+    expect(projectView(game, "owner", { ownerId: "owner" }).isHost).toBe(true);
+    expect(projectView(game, "host", { ownerId: "owner" }).isHost).toBe(true);
+    expect(projectView(game, "owner", { ownerId: null }).isHost).toBe(false);
+    expect(projectView(game, null, { ownerId: "owner" }).isHost).toBe(false);
   });
 });

@@ -3,12 +3,13 @@ import { Badge, Banner, Button, Card } from "../components/ui.jsx";
 import { Timer } from "../components/Timer.jsx";
 import Avatar from "../components/Avatar.jsx";
 import ChatPanel from "../components/ChatPanel.jsx";
+import { isViewHost } from "../lib/host.js";
 import { CLIENT_EVENTS } from "../../../shared/events.js";
 
 export default function DiscussionScreen({ view, api }) {
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
-  const isCreator = view?.creatorId === view?.me?.id;
+  const isCreator = isViewHost(view, view?.me?.id);
   const living = (view?.players || []).filter((p) => p.alive);
   const eliminated = (view?.players || []).filter((p) => !p.alive);
 
