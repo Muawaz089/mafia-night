@@ -97,10 +97,10 @@ The lobby also has a **public display** link for a TV or projector.
 
 ## Mode B: Cloud Deployment (Railway, Fly.io)
 
-Mafia Night uses **WebSockets (Socket.IO)** and runs active rooms on a single Node.js process. The server snapshots rooms to `.data/rooms.json` by default. Use a persistent disk to retain them across deployments.
+Mafia Night is a long-running Node.js service: WebSockets (Socket.IO) and active rooms run in a single process. The server persists rooms to `.data/rooms.json` by default; persistent storage is required to retain rooms across deployments.
 
 ### Required Configuration
-- **Build command**: `npm install && npm run build`
+- **Build command**: `npm ci --include=dev && npm run build`
 - **Start command**: `npm start`
 - **Environment variables**:
   - `PORT`: Provided automatically by most cloud platforms (defaults to `3000`).
@@ -115,12 +115,12 @@ Mafia Night uses **WebSockets (Socket.IO)** and runs active rooms on a single No
 
 #### Railway
 1. Create a new project from the GitHub repository.
-2. Railway detects `package.json`; set Build Command to `npm install && npm run build` and Start Command to `npm start`.
+2. Set Build Command to `npm ci --include=dev && npm run build` and Start Command to `npm start`.
 3. Generate a public domain in Service Settings (`PORT` is injected automatically).
 
 #### Fly.io
 1. Install `flyctl` and run `fly launch` (Node app, port `3000`).
-2. Ensure `npm run build` runs during image build and `npm start` is the entrypoint.
+2. Ensure the build command (`npm ci --include=dev && npm run build`) runs during image build and `npm start` is the entrypoint.
 3. Deploy with `fly deploy`.
 
 ---
