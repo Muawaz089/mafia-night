@@ -32,7 +32,7 @@ Requirements Document.
 | State | In-memory rooms with JSON snapshots | Redis, SQLite | A single process owns active games and can restore the latest snapshot |
 | Narration | Pre-recorded clips, server speech for names, browser text-to-speech as fallback | Cloud text-to-speech | Clips sound better and work offline; the server speech proxy fills in player names on devices with no system voices |
 | Testing | Vitest or Jest plus Socket.IO bot clients | Manual testing only | Bots play thousands of games to find crashes and measure balance |
-| Hosting | Laptop on the local network first, cloud later | Cloud from the start | Free and fast. Cloud hosts such as Render, Railway or Fly.io can follow (check current free-tier terms) |
+| Hosting | Laptop on the local network first, cloud later | Cloud from the start | Free and fast. Cloud hosts such as Railway or Fly.io can follow (check current free-tier terms) |
 | Delivery | Mobile web page | Native apps | No install, so classmates just open a link. The Screen Wake Lock API keeps phones awake on most modern browsers |
 
 ## 3. System overview

@@ -95,7 +95,7 @@ The lobby also has a **public display** link for a TV or projector.
 
 ---
 
-## Mode B: Cloud Deployment (Render, Railway, Fly.io)
+## Mode B: Cloud Deployment (Railway, Fly.io)
 
 Mafia Night uses **WebSockets (Socket.IO)** and runs active rooms on a single Node.js process. The server snapshots rooms to `.data/rooms.json` by default. Use a persistent disk to retain them across deployments.
 
@@ -112,14 +112,6 @@ Mafia Night uses **WebSockets (Socket.IO)** and runs active rooms on a single No
 - **Health check endpoint**: `GET /health` returns `{ ok: true, lanIps: [...] }`.
 
 ### Platform Quick Guides
-
-#### Render (Web Service)
-1. Push this repo to GitHub and create a new **Web Service** pointing to the repository.
-2. Runtime: **Node**.
-3. Build Command: `npm install && npm run build`
-4. Start Command: `npm start`
-5. Health Check Path: `/health`
-6. Note: Free-tier services sleep after inactivity, so the first page load after idle may take ~30–60 seconds.
 
 #### Railway
 1. Create a new project from the GitHub repository.
