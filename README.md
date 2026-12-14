@@ -3,7 +3,7 @@
 Mobile-friendly multiplayer web version of the Mafia social deduction party game (6–30 players, one shared room, no separate human Host required).
 
 - **Editions**: Simple (Mafia, Doctor, Civilians) and Grandma (adds Grandma).
-- **Rules notes**: The Doctor may not save the same person on two consecutive nights; parity no longer ends the game early.
+- **Rules notes**: The Doctor may not save the same person on two consecutive nights; parity no longer ends the game early (a 1 vs 1 endgame is an instant Mafia win).
 - **Server-authoritative**: Roles, night actions, and individual votes never leave the server to unauthorized clients.
 - **Built-in Moderator**: Automatic role dealing, server-side timers, hold-to-reveal cards, shared-device narration cues (with browser text-to-speech fallback), QR code join, and automatic win checks.
 
@@ -80,7 +80,7 @@ The lobby also has a **public display** link for a TV or projector.
 - Recorded clips live in `client/public/audio/`. If a clip is missing, the browser's built-in speech synthesis is used as a fallback (when the device has a speech engine installed).
 - The server waits for the host to finish the phase cues before starting action timers. A timeout lets the round proceed if the host disconnects. The host can adjust volume, rate, and the browser fallback voice in the lobby.
 - Tapping **Start game** (or **Test voice** in the Lobby) unlocks browser audio.
-- The host can choose the Mafia count in the lobby (Auto scales with player count; manual values are clamped to a legal range). The game continues after Mafia parity until one side is completely eliminated.
+- The host can choose the Mafia count in the lobby (Auto scales with player count; manual values are clamped to a legal range). The game continues after Mafia parity (2+ members per side) until one side is completely eliminated; a 1 vs 1 endgame (one Mafia vs one Town) is an instant Mafia win.
 
 ### Troubleshooting Local Network Play
 - **Eduroam, campus, hotel, or guest Wi-Fi**: These networks usually enable **AP/client isolation**, so phones cannot reach the laptop even when the firewall is open. Use the built-in public share link (`npm run dev`, or `npm run build && npm run start:share`) — it works from any network. A **mobile hotspot** is the other reliable option: connect the laptop and players' phones to that hotspot and restart `npm start`.

@@ -37,6 +37,11 @@ export default function VoteScreen({ view, api }) {
             <p className="kicker text-dead">Day · Vote</p>
             <h2 className="mt-2 text-3xl font-bold text-bone">Cast your vote</h2>
             <p className="mt-2 text-sm text-bone-muted">Choose one player to eliminate, or abstain. Your vote is secret.</p>
+            {view.vote?.totalVoters ? (
+              <p className="mt-1 text-sm text-bone-muted">
+                {view.vote.votedCount ?? 0} of {view.vote.totalVoters} players have voted
+              </p>
+            ) : null}
           </div>
           <Timer phaseEndsAt={view?.phaseEndsAt} paused={!!view?.paused} />
         </div>

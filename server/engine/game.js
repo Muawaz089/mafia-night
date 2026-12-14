@@ -223,6 +223,9 @@ function resolveVote(state) {
     if (!livingIds.has(voterId)) continue;
     const targetId = state.votes[voterId];
     if (targetId == null) continue;
+    // Self-votes never count, even if a stale/corrupt entry bypassed cast
+    // validation (voteCast rejects them at the door).
+    if (targetId === voterId) continue;
     if (!livingIds.has(targetId)) continue;
     totals[targetId] = (totals[targetId] || 0) + 1;
   }

@@ -152,19 +152,19 @@ export default function GameOverScreen({ view, api }) {
       <StandingsCard standings={view?.standings} title="Standings across rounds" />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
-        <Card className="p-6 sm:p-8">
+        <Card className="min-w-0 p-6 sm:p-8">
           <h3 className="text-lg font-bold text-bone">Roles revealed</h3>
-          <div className="mt-4 space-y-2">
+          <div className="mt-4 max-h-[60vh] space-y-2 overflow-y-auto pr-1">
             {players.map((p) => (
-              <div key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-ink-950/40 px-4 py-3">
-                <div className="flex min-w-0 items-center gap-2">
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-ink-950/40 px-4 py-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
                   <Avatar player={p} size="sm" />
                   <div className="min-w-0">
                     <div className="truncate font-medium text-bone">{p.name}{p.id === view?.me?.id ? <span className="text-bone-muted"> (you)</span> : ""}</div>
                     <div className="text-xs text-bone-muted">{p.alive ? "Survived" : "Eliminated"}</div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
                   <Badge tone={roleTone(p.roleId)}>{p.roleId}</Badge>
                   <Badge tone={p.alive ? "green" : "slate"}>{p.alive ? "Alive" : "Out"}</Badge>
                 </div>
@@ -173,7 +173,7 @@ export default function GameOverScreen({ view, api }) {
           </div>
         </Card>
 
-        <Card className="p-6 sm:p-8">
+        <Card className="min-w-0 p-6 sm:p-8">
           <h3 className="text-lg font-bold text-bone">Night-by-night log</h3>
           <div className="mt-4 max-h-[520px] space-y-4 overflow-auto pr-1">
             {rounds.length === 0 && <div className="text-sm text-bone-muted">No events.</div>}

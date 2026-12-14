@@ -35,7 +35,7 @@ const STEPS = [
     title: "Win together, watch after death",
     tag: "Win",
     body: [
-      "Town wins when every Mafia is gone. Mafia wins when all non-Mafia players are eliminated.",
+      "Town wins when every Mafia is gone. Mafia wins when all non-Mafia players are eliminated — and immediately in a 1 vs 1 (one Mafia vs one Town member).",
       "Eliminated players cannot act or vote, but they keep watching public information and get a private dead chat that living players never see.",
       "The room creator can pause, extend, or skip phases. The Rules button shows role counts and win conditions at any time.",
     ],

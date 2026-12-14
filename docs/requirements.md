@@ -154,13 +154,13 @@ games in a room, and the server can restore the latest room snapshot.
 | Mafia targets self or partner | Not allowed | You |
 | No target selected | No kill | You |
 | Selected but unlocked at timer end | Counts as locked | You |
-| Doctor | Saves anyone, any night, including self | You |
+| Doctor | Saves any living player, including self — but not the same person on two consecutive nights | You (updated) |
 | Successful save | 'Attacked but saved' announced | You |
 | Wasted save | Silent | You |
 | Grandma targeted | That Mafia is removed and revealed; partner's kill continues | You |
 | Grandma announcement | Name the Grandma target and say the mafia was caught and the target lives | You (updated) |
 | Voting | Secret; the single highest target is eliminated only if that target is a Mafia; ties and non-Mafia top targets eliminate nobody | You |
-| Mafia win rule | Mafia wins only when every non-Mafia is dead; parity does not end the game | You (updated) |
+| Mafia win rule | Mafia wins when every non-Mafia is dead, or immediately at the 1 vs 1 endgame (one Mafia vs one Town); larger parity does not end the game | You (updated) |
 | Night result narration | Speak attacked, saved and Grandma-trap outcomes with player names | You (updated) |
 | Abstaining in votes | Allowed | You (confirmed) |
 | Eliminated players | See public information only, not other roles | You (confirmed) |
@@ -174,8 +174,8 @@ games in a room, and the server can restore the latest room snapshot.
 - The Doctor is attacked, is not saved, but saved someone else: the save still applies.
 - The Doctor is dead: the Doctor phase is skipped. This leaks nothing because dead roles are public.
 - All attacks are saved or nobody attacked: 'Nobody died last night.'
-- The Mafia reach parity at dawn: play continues to discussion and voting.
-- A lone Doctor cannot save the same person forever: the no-repeat-save rule keeps a 1-vs-1 Mafia/Doctor endgame resolvable.
+- The Mafia reach parity at dawn with 2+ members each side: play continues to discussion and voting. At 1 vs 1 the Mafia win immediately.
+- A Doctor cannot save the same person forever: the no-repeat-save rule applies every night, including self-saves.
 - A mafia is caught by Grandma: the Grandma target lives and is announced by name.
 - The Doctor confirms a save: the night resolves immediately instead of waiting for the timer.
 - Player disconnects mid-phase: timer rules apply; they can rejoin.

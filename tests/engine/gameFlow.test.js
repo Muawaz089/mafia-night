@@ -282,7 +282,7 @@ describe("game flow / state machine", () => {
     expect([PHASES.DAWN, PHASES.GAME_OVER]).toContain(g.phase);
   });
 
-  it("§8.8 parity no longer ends the game: play continues until every town player is eliminated", () => {
+  it("§8.8 parity does not end the game until the 1 vs 1 endgame", () => {
     // 6 players: 1 mafia, 1 doctor, 4 civs.
     let g = confirmAll(startedGame(6));
     const mafia = playersByRole(g, ROLE_IDS.MAFIA)[0];
@@ -313,18 +313,12 @@ describe("game flow / state machine", () => {
       expect(g.phase).toBe(PHASES.NIGHT_MAFIA);
     }
 
-    // 1 Mafia vs 1 Doctor: parity. The old rules ended the game here; the
-    // table now keeps playing, so the Doctor still gets a vote.
+    // After the loop: 1 Mafia vs 2 Town — not a 1v1, so play continues and
+    // the Doctor still gets a vote (passDay above already proved it).
+    expect(g.players.filter((p) => p.alive)).toHaveLength(3);
+
+    // 1 Mafia vs 1 Doctor is the 1 vs 1 endgame: Mafia wins at dawn.
     g = killAtNight(g, civs[3].id);
-    expect(g.phase).toBe(PHASES.DAWN);
-    expect(g.winner).toBe(null);
-    expect(g.players.filter((p) => p.alive)).toHaveLength(2);
-
-    g = passDay(g);
-    expect(g.phase).toBe(PHASES.NIGHT_MAFIA);
-
-    // With no town members left after this night, Mafia finally wins.
-    g = killAtNight(g, doctor.id);
     expect(g.phase).toBe(PHASES.GAME_OVER);
     expect(g.winner).toBe(WINNER.MAFIA);
     expect(g.log.some((e) => e.type === EVENT_TYPES.GAME_OVER && e.endedAtPhase === "DAWN")).toBe(true);

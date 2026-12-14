@@ -4,7 +4,7 @@ import { buildRoleCounts } from "../../../shared/rules.js";
 
 export const WIN_CONDITIONS = Object.freeze([
   { team: "Town wins", tone: "green", text: "Eliminate every Mafia member." },
-  { team: "Mafia wins", tone: "red", text: "Eliminate every non-Mafia player." },
+  { team: "Mafia wins", tone: "red", text: "Eliminate every non-Mafia player — or win the 1 vs 1 endgame (one Mafia vs one Town)." },
 ]);
 
 const ROLE_ROWS = [
@@ -82,6 +82,7 @@ export function RulesBody({ edition = "simple", playerCount = 0, mafiaCount }) {
         </ul>
         <p className="mt-2 text-xs text-bone-muted">
           Win checks happen after dawn and after every vote. A tied vote eliminates nobody.
+          When only one Mafia and one Town member are left (1 vs 1), the Mafia win immediately.
         </p>
       </section>
 

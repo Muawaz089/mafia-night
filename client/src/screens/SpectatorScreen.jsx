@@ -29,7 +29,7 @@ function eventText(view, e) {
 
 export default function SpectatorScreen({ view, api }) {
   const phase = view?.phase;
-  const lastPublic = [...(view?.log || [])].reverse().slice(0, 8).reverse();
+  const lastPublic = [...(view?.log || [])];
 
   return (
     <div className="grid flex-1 gap-6 lg:grid-cols-[1fr_0.9fr]">
@@ -50,7 +50,7 @@ export default function SpectatorScreen({ view, api }) {
         </Banner>
 
         <div className="mt-6">
-          <div className="text-sm font-semibold text-bone">Recent public events</div>
+          <div className="text-sm font-semibold text-bone">Public events</div>
           <div className="mt-3 space-y-2">
             {lastPublic.length === 0 && <div className="text-sm text-bone-muted">No events yet.</div>}
             {lastPublic.map((e, i) => (

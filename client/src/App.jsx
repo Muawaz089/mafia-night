@@ -26,6 +26,17 @@ import VoteResultScreen from "./screens/VoteResultScreen.jsx";
 import GameOverScreen from "./screens/GameOverScreen.jsx";
 import SpectatorScreen from "./screens/SpectatorScreen.jsx";
 
+const SNOWFALL_KEY = "mafia-night.snowfall";
+
+function loadSnowfallEnabled() {
+  if (typeof window === "undefined") return true;
+  try {
+    return window.localStorage.getItem(SNOWFALL_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
 function initialDisplayCode() {
   if (typeof window === "undefined") return "";
   try {
@@ -67,6 +78,17 @@ export default function App() {
 
   const [publicVoice, setPublicVoice] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState("");
+  const [snowfallOn, setSnowfallOn] = useState(loadSnowfallEnabled);
+
+  function toggleSnowfall() {
+    setSnowfallOn((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SNOWFALL_KEY, next ? "on" : "off");
+      } catch {}
+      return next;
+    });
+  }
 
   const updateView = useCallback((next) => {
     const previous = viewRef.current;
@@ -386,12 +408,25 @@ export default function App() {
 
   return (
     <div className="game-shell min-h-screen text-bone" data-screen={screen.toLowerCase()}>
-      <Snowfall />
+      {snowfallOn && <Snowfall />}
       <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-4 sm:px-6 lg:px-8">
         <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="game-monogram" aria-hidden="true">
-              M
+            <div className="relative">
+              <div className="game-monogram" aria-hidden="true">
+                M
+              </div>
+              <svg className="logo-hat" viewBox="0 0 64 44" aria-hidden="true" focusable="false">
+                <defs>
+                  <linearGradient id="hat-red" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stopColor="#e04a5e" />
+                    <stop offset="1" stopColor="#a82334" />
+                  </linearGradient>
+                </defs>
+                <path d="M8 36 C6 18 22 4 40 6 C52 7 60 16 54 24 C50 29 44 33 40 36 Z" fill="url(#hat-red)" />
+                <rect x="3" y="31" width="41" height="12" rx="6" fill="#ffffff" />
+                <circle cx="56" cy="20" r="8" fill="#ffffff" />
+              </svg>
             </div>
             <div>
               <div className="game-wordmark">Mafia Night</div>
@@ -413,6 +448,11 @@ export default function App() {
                 {publicVoice ? "Public voice on" : "Enable public voice"}
               </Button>
             )}
+            <Button variant="ghost" size="sm" onClick={toggleSnowfall}
+              aria-pressed={snowfallOn} aria-label="Toggle snowfall" title="Turn the falling snow on or off"
+              className={snowfallOn ? undefined : "opacity-50"}>
+              ❄️
+            </Button>
             <Button variant="ghost" size="sm" onClick={() => setTutorialOpen(true)}>
               How to play
             </Button>

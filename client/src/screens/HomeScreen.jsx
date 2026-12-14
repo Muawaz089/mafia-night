@@ -18,7 +18,7 @@ const RULES = [
   ["Play the night", "Each Mafia can attack a living Town player. The Doctor can protect one person, including themselves, and must choose a different person on consecutive nights."],
   ["Watch for Grandma", "In Grandma Edition, a Mafia player who targets Grandma is caught and removed. Grandma survives the attack."],
   ["Debate and vote", "Living players vote in secret or abstain. A sole top-voted Mafia is eliminated. A tie or a Town player leading the vote means everyone stays."],
-  ["Play to the finish", "Eliminated players watch the rest of the game. Town wins when all Mafia are out. Mafia wins when everyone on the Town team is out."],
+  ["Play to the finish", "Eliminated players watch the rest of the game. Town wins when all Mafia are out. Mafia wins when everyone on the Town team is out — or immediately in a 1 vs 1 against the last Town member."],
 ];
 
 function initialCodeFromUrl() {

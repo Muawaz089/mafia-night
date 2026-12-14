@@ -16,15 +16,21 @@ describe("winCheck", () => {
     expect(checkWin(game)).toBe(WINNER.TOWN);
   });
 
-  it("continues at 1 vs 1 parity until the last town member is gone", () => {
+  it("mafia wins immediately at 1 vs 1 parity", () => {
     const game = g([
       { id: "m1", roleId: ROLE_IDS.MAFIA, alive: true },
       { id: "c1", roleId: ROLE_IDS.CIVILIAN, alive: true },
       { id: "d1", roleId: ROLE_IDS.DOCTOR, alive: false },
     ]);
-    expect(checkWin(game)).toBe(null);
+    expect(checkWin(game)).toBe(WINNER.MAFIA);
+  });
 
-    game.players[1].alive = false;
+  it("mafia wins immediately in a 1 vs 1 against the doctor", () => {
+    const game = g([
+      { id: "m1", roleId: ROLE_IDS.MAFIA, alive: true },
+      { id: "d1", roleId: ROLE_IDS.DOCTOR, alive: true },
+      { id: "c1", roleId: ROLE_IDS.CIVILIAN, alive: false },
+    ]);
     expect(checkWin(game)).toBe(WINNER.MAFIA);
   });
 
@@ -57,14 +63,11 @@ describe("winCheck", () => {
     expect(checkWin(game)).toBe(null);
   });
 
-  it("grandma counts as town and must be eliminated for a mafia win", () => {
+  it("grandma counts as town; a 1 vs 1 against grandma is a mafia win", () => {
     const game = g([
       { id: "m1", roleId: ROLE_IDS.MAFIA, alive: true },
       { id: "g1", roleId: ROLE_IDS.GRANDMA, alive: true },
     ]);
-    expect(checkWin(game)).toBe(null);
-
-    game.players[1].alive = false;
     expect(checkWin(game)).toBe(WINNER.MAFIA);
   });
 });

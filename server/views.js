@@ -151,6 +151,11 @@ function projectVote(game, self) {
       !!self && Object.prototype.hasOwnProperty.call(game.votes || {}, self.id),
   };
 
+  if (game.phase === PHASES.VOTE) {
+    out.votedCount = Object.keys(game.votes || {}).length;
+    out.totalVoters = game.players.filter((p) => p.alive).length;
+  }
+
   // Never reveal individual votes. Only totals are shown after resolution.
   if (game.phase === PHASES.VOTE_RESULT) {
     const lastVoteResult = [...(game.log || [])]

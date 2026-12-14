@@ -37,6 +37,20 @@ describe("voting", () => {
     expect(r.error.code).toBe("INVALID_TARGET");
   });
 
+  it("self-votes never count toward the tally even if present in state", () => {
+    let s = voteState();
+    s = applyAction(s, { type: ACTIONS.VOTE_CAST, playerId: "d1", targetId: "m1" }).value;
+    s = applyAction(s, { type: ACTIONS.VOTE_CAST, playerId: "c1", targetId: "m1" }).value;
+    s = applyAction(s, { type: ACTIONS.VOTE_CAST, playerId: "c2", targetId: "c1" }).value;
+    // Simulate a stale/corrupt self-vote entry that bypassed cast validation.
+    s = { ...s, votes: { ...s.votes, m1: "m1" } };
+    const r = applyAction(s, { type: ACTIONS.ADVANCE });
+    expect(r.ok).toBe(true);
+    const voteResult = r.value.log.find((e) => e.type === EVENT_TYPES.VOTE_RESULT);
+    expect(voteResult.totals).toEqual({ m1: 2, c1: 1 });
+    expect(voteResult.eliminatedId).toBe("m1");
+  });
+
   it("allows abstaining (null target)", () => {
     const r = applyAction(voteState(), { type: ACTIONS.VOTE_CAST, playerId: "d1", targetId: null });
     expect(r.ok).toBe(true);
